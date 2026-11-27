@@ -1,147 +1,278 @@
-const $ = id => document.getElementById(id);
-let sessionId = localStorage.getItem('biodex-session');
-let round = null;
-let total = 0;
-let locked = false;
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = (tag, props = {}, ...children) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else if (key === 'style') node.style.cssText = value; // CSSOM: permitido pela CSP sem 'unsafe-inline'
+      else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+      else node.setAttribute(key, value);
+    }
+    node.append(...children.filter(child => child != null));
+    return node;
+  };
+  const pad = number => String(number).padStart(3, '0');
+  const SESSION_KEY = 'biodex-dex-session';
+  let sessionId = localStorage.getItem(SESSION_KEY);
+  let dex = null;
+  let selected = 1;
+  let busy = false;
 
-async function api(path, body, method = 'POST') {
-  const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json', ...(sessionId ? { 'X-BioDex-Session': sessionId } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-  const result = await response.json();
-  if (!response.ok) {
-    const error = new Error(result.error?.message ?? 'Não foi possível concluir a ação.');
-    error.status = response.status;
-    throw error;
+  async function api(path, { body, raw, method = body === undefined && !raw ? 'GET' : 'POST' } = {}) {
+    const headers = sessionId ? { 'X-BioDex-Session': sessionId } : {};
+    if (raw) headers['Content-Type'] = raw.type;
+    else if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const response = await fetch(path, { method, headers, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)), signal: AbortSignal.timeout(90_000) });
+    const result = await response.json();
+    if (!response.ok) {
+      const error = new Error(result.error?.message ?? 'Não foi possível concluir a ação.');
+      error.status = response.status; error.code = result.error?.code;
+      throw error;
+    }
+    return result;
   }
-  return result;
-}
-function message(text) { $('message').textContent = text; }
-function syncControls() {
-  const unlocked = round?.state === 'unlocked';
-  $('clue').disabled = locked || !round || unlocked || !round.remainingClues;
-  $('start').disabled = locked;
-  $('taxonomy').disabled = locked;
-  $('guess-form').querySelector('button').disabled = locked;
-}
-async function action(fn) {
-  if (locked) return;
-  locked = true; syncControls();
-  try { await fn(); } catch (error) { message(error.message); }
-  finally { locked = false; syncControls(); }
-}
-function renderRound(value) {
-  round = value;
-  const unlocked = round.state === 'unlocked';
-  $('mystery-label').textContent = unlocked ? `#${String(round.plant.dexNumber).padStart(3, '0')}` : '?';
-  $('plant-art').replaceChildren(window.bioDexArt(unlocked ? round.plant.illustration : 'unknown', !unlocked));
-  $('encounter-state').textContent = unlocked ? 'REGISTRADA' : 'NÃO IDENTIFICADA';
-  $('mystery').classList.toggle('unlocked', unlocked);
-  $('plant-title').textContent = unlocked ? `${round.plant.name} descoberta!` : 'Uma nova planta apareceu!';
-  $('round-info').textContent = `${round.attempts} tentativa(s) · ${round.remainingClues} pista(s) disponível(is)`;
-  $('clues').replaceChildren(...round.clues.map(text => { const item = document.createElement('li'); item.textContent = text; return item; }));
-  $('guess-form').hidden = unlocked;
-  $('clue').hidden = unlocked;
-  $('start').hidden = !unlocked;
-  $('start').textContent = 'Próxima planta';
-  $('result').hidden = !unlocked;
-  $('taxonomy-result').textContent = '';
-  syncControls();
-}
-async function refreshCollection() {
-  const data = await api('/api/collection', undefined, 'GET');
-  total = data.entries.length;
-  $('xp').textContent = `${data.xp} XP`;
-  $('level').textContent = `Nível ${data.level}`;
-  $('rank').textContent = data.level >= 2 ? 'Naturalista' : total >= 3 ? 'Explorador' : 'Iniciante';
-  $('xp-bar').value = data.xp % 100;
-  $('xp-label').textContent = `${data.xp % 100} / 100 XP para o próximo nível`;
-  $('progress').textContent = `${total} de ${data.totalPlants} plantas`;
-  $('catalog-count').textContent = `${data.totalPlants} ESPÉCIES`;
-  $('archive-info').hidden = !data.archivedCount;
-  $('archive-info').textContent = `${data.archivedCount} registro(s) do catálogo anterior preservado(s) no histórico. O XP anterior foi mantido; esses registros não contam para completar esta coleção.`;
-  $('storage').textContent = data.storage === 'disk' ? 'Progresso salvo no computador' : 'Sessão temporária';
-  $('empty').hidden = total > 0;
-  $('collection').replaceChildren(...Array.from({ length: data.totalPlants }, (_, i) => {
-    const entry = data.entries.find(item => item.dexNumber === i + 1);
-    const card = document.createElement('button'); card.type = 'button'; card.className = `dex-card ${entry ? 'found' : 'unknown'}`;
-    const number = document.createElement('span'); number.className = 'dex-number'; number.textContent = `#${String(i + 1).padStart(3, '0')}`;
-    const title = document.createElement('strong'); title.textContent = entry ? entry.name : '???';
-    const label = document.createElement('span'); label.className = 'dex-status'; label.textContent = entry ? 'REGISTRADA' : 'NÃO DESCOBERTA';
-    card.append(number, window.bioDexArt(entry?.illustration ?? 'unknown', !entry), title, label);
-    card.setAttribute('aria-label', entry ? `Abrir ficha de ${entry.name}` : `Planta ${i + 1} ainda não descoberta`);
-    card.addEventListener('click', () => entry ? showDetail(entry) : message('Continue a aventura para revelar esta planta.'));
-    return card;
-  }));
-  $('achievements').replaceChildren(...[[1, 'Primeira descoberta'], [3, 'Trio botânico'], [data.totalPlants, 'BioDex completa']].map(([goal, name]) => {
-    const badge = document.createElement('div'); badge.className = `badge ${total >= goal ? 'earned' : ''}`;
-    const icon = document.createElement('span'); icon.textContent = total >= goal ? '★' : '☆';
-    const text = document.createElement('span'); text.textContent = name;
-    badge.append(icon, text); badge.title = `${Math.min(total, goal)}/${goal} descobertas`; return badge;
-  }));
-  return data;
-}
-async function nextRound() {
-  $('guess-form').reset();
-  try { renderRound(await api('/api/game/rounds')); message('Observe as pistas e registre sua hipótese.'); }
-  catch (error) {
-    if (error.status !== 409) throw error;
-    round = null; $('guess-form').hidden = true; $('clue').hidden = true; $('start').hidden = true; $('result').hidden = true;
-    $('mystery-label').textContent = '★'; $('plant-art').replaceChildren(window.bioDexArt('flower-tree')); $('mystery').classList.add('unlocked'); $('encounter-state').textContent = 'MISSÃO COMPLETA'; $('plant-title').textContent = 'BioDex completa!'; $('round-info').textContent = 'Você desbloqueou todas as plantas deste catálogo regional.'; $('clues').replaceChildren();
-    message('Missão concluída. Explore suas fichas na coleção.');
+  let toastTimer;
+  function toast(text) {
+    $('toast').textContent = text; $('toast').hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4200);
   }
-}
-$('start').addEventListener('click', () => action(nextRound));
-$('clue').addEventListener('click', () => action(async () => { renderRound(await api(`/api/game/rounds/${round.id}/clue`)); message('Nova pista revelada.'); }));
-$('guess-form').addEventListener('submit', event => {
-  event.preventDefault();
-  action(async () => {
-    const result = await api(`/api/game/rounds/${round.id}/guess`, { answer: $('answer').value, justification: $('justification').value });
-    renderRound(result); await refreshCollection();
-    message(result.correct ? `${result.plant.name} registrada na BioDex! +${result.earnedXp} XP.` : 'Ainda não! Observe mais uma pista e tente novamente.');
-    if (result.correct) { $('mystery').classList.remove('celebrate'); requestAnimationFrame(() => $('mystery').classList.add('celebrate')); }
+  async function guard(fn) {
+    if (busy) return;
+    busy = true;
+    try { await fn(); } catch (error) { toast(error.name === 'TimeoutError' ? 'A consulta demorou demais. Tente de novo.' : error.message); }
+    finally { busy = false; }
+  }
+
+  // ---------- Abas ----------
+  const tabs = ['dex', 'register', 'quiz'];
+  function showTab(name) {
+    for (const tab of tabs) {
+      $(`tab-${tab}`).setAttribute('aria-selected', String(tab === name));
+      $(`panel-${tab}`).hidden = tab !== name;
+    }
+    if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
+    if (name === 'quiz' && !quiz) guard(loadQuiz);
+  }
+  for (const tab of tabs) $(`tab-${tab}`).addEventListener('click', () => showTab(tab));
+
+  // ---------- BioDex ----------
+  async function refresh() {
+    dex = await api('/api/biodex');
+    $('count-registered').textContent = dex.counts.registered;
+    $('count-seen').textContent = dex.counts.seen;
+    $('level').textContent = `Nível ${dex.level}`;
+    $('xp').textContent = `${dex.xp} XP · ${dex.xpInLevel}/${dex.levelXp}`;
+    $('xp-bar').value = dex.xpInLevel;
+    $('storage').textContent = `${dex.counts.registered} de ${dex.counts.total} registradas`;
+    renderList();
+    renderViewer();
+    renderExtras();
+  }
+  function visible(entry) {
+    const filter = $('filter').value;
+    if (filter === 'all') return true;
+    if (filter === 'registered' || filter === 'seen') return entry.state === filter;
+    if (filter === 'lendario') return entry.rarity === 'lendario';
+    return entry.group === filter;
+  }
+  function thumb(entry) {
+    if (entry.state === 'registered') return el('img', { src: entry.photoUrl, alt: '' });
+    return window.bioDexSilhouette(entry.silhouette);
+  }
+  function renderList() {
+    const rows = dex.entries.filter(visible).map(entry => {
+      const ball = el('i', { class: `ball ${entry.state === 'registered' ? 'registered' : entry.state === 'seen' ? 'seen' : 'empty'}`, 'aria-hidden': 'true' });
+      const label = entry.state === 'unknown' ? '?????' : entry.name;
+      const button = el('button', {
+        type: 'button', class: `dex-row ${entry.state}`, 'aria-current': String(entry.dexNumber === selected),
+        'aria-label': `Nº ${pad(entry.dexNumber)}: ${entry.state === 'unknown' ? 'espécie não descoberta' : entry.name}${entry.state === 'registered' ? ', registrada' : ''}`,
+        onclick: () => { selected = entry.dexNumber; renderList(); renderViewer(); if (matchMedia('(max-width: 900px)').matches) $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+      }, ball, el('span', { class: 'thumb' }, thumb(entry)), el('span', { class: 'num', text: `Nº ${pad(entry.dexNumber)}` }), el('span', { class: 'name', text: label }),
+      el('span', { class: `tag ${entry.rarity}`, text: entry.rarity === 'lendario' ? '★ LENDÁRIA' : entry.groupLabel.toUpperCase() }));
+      return el('li', {}, button);
+    });
+    $('dex-list').replaceChildren(...(rows.length ? rows : [el('li', { class: 'empty-list', text: 'Nenhuma espécie neste filtro ainda.' })]));
+  }
+  function fact(label, value, wide) { return value ? el('div', { class: wide ? 'wide' : '' }, el('dt', { text: label }), el('dd', { text: value })) : null; }
+  function renderViewer() {
+    const entry = dex.entries.find(item => item.dexNumber === selected) ?? dex.entries[0];
+    $('viewer').className = `viewer ${entry.state}`;
+    $('viewer-number').textContent = `Nº ${pad(entry.dexNumber)}`;
+    $('viewer-rarity').textContent = entry.rarityLabel; $('viewer-rarity').className = `rarity ${entry.rarity}`;
+    $('viewer-art').replaceChildren(entry.state === 'registered' ? el('img', { src: entry.photoUrl, alt: `Sua foto de ${entry.name}` }) : window.bioDexSilhouette(entry.silhouette));
+    $('viewer-state').textContent = { registered: 'REGISTRADA', seen: 'DESCOBERTA NO QUIZ', unknown: 'NÃO DESCOBERTA' }[entry.state];
+    $('viewer-name').textContent = entry.state === 'unknown' ? '?????' : entry.name;
+    $('viewer-sub').textContent = entry.state === 'registered' ? entry.scientificName : `${entry.groupLabel} · ${entry.kingdom}`;
+    const detail = [];
+    if (entry.state === 'registered') {
+      if (entry.safety) detail.push(el('p', { class: 'alert', text: `⚠ ${entry.safety}` }));
+      detail.push(el('dl', { class: 'facts' },
+        fact('Grupo', `${entry.groupLabel}${entry.exotic ? ' · exótica' : ''}`), fact('Raridade', entry.rarityLabel),
+        fact('Habitat', entry.habitat, true), fact('O que come', entry.diet), fact('Como se defende', entry.defense),
+        fact('Curiosidade', entry.curiosity, true), fact('Onde encontrar', entry.where, true)));
+      const review = el('p', { class: 'review', text: `${entry.review.note} Registrada em ${new Date(entry.registeredAt).toLocaleDateString('pt-BR')}. ` });
+      for (const reference of entry.references) review.append(el('a', { href: reference.url, target: '_blank', rel: 'noopener noreferrer', text: reference.title }), ' ');
+      detail.push(review);
+    } else if (entry.state === 'seen') {
+      detail.push(el('div', { class: 'hint' }, el('p', {}, el('strong', { text: 'Você já sabe quem é. Agora encontre e fotografe!' })),
+        el('p', { text: `Onde encontrar: ${entry.where}` }),
+        ...entry.institutions.map(item => el('p', { text: `★ ${item.name} — ${item.city}` })),
+        el('button', { class: 'capture', type: 'button', text: 'Registrar com foto', onclick: () => showTab('register') })));
+    } else {
+      detail.push(el('div', { class: 'hint' },
+        el('p', { text: entry.rarity === 'lendario' ? 'Espécie lendária: rara ou ameaçada. Só é possível registrá-la em zoológicos, aquários ou jardins botânicos do Nordeste.' : 'Ainda não descoberta. Fotografe para registrar ou use o quiz para descobrir quem é.' }),
+        el('button', { class: 'secondary', type: 'button', text: 'Ir para o quiz', onclick: () => showTab('quiz') })));
+    }
+    $('viewer-detail').replaceChildren(...detail);
+  }
+  $('filter').addEventListener('change', renderList);
+
+  // ---------- Registrar ----------
+  let configured = false;
+  let prepared = null;
+  let previewUrl = null;
+  let capture = null;
+  async function checkProvider() {
+    try {
+      const health = await fetch('/api/health').then(response => response.json());
+      configured = health.identification === 'configured';
+      $('provider').textContent = configured ? 'Identificação por foto ativa (iNaturalist).' : 'A identificação por foto ainda não foi configurada neste computador. O quiz continua disponível.';
+    } catch { $('provider').textContent = 'Não foi possível verificar o servidor.'; }
+    syncCapture();
+  }
+  function syncCapture() { $('identify').disabled = busy || !configured || !prepared; }
+  $('photo').addEventListener('change', async () => {
+    prepared = null; capture = null; $('candidates-panel').hidden = true; $('reveal').hidden = true; syncCapture();
+    const file = $('photo').files[0];
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { $('capture-status').textContent = 'Escolha uma imagem JPEG, PNG ou WebP.'; return; }
+    if (file.size > 10 * 1024 * 1024) { $('capture-status').textContent = 'A foto passa de 10 MiB.'; return; }
+    let bitmap;
+    try {
+      // Recria os pixels: remove metadados como coordenadas antes do envio.
+      bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      const canvas = el('canvas'); canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      prepared = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(prepared);
+      $('photo-preview').src = previewUrl; $('photo-preview').hidden = false; $('drop-text').hidden = true;
+      $('capture-status').textContent = 'Foto pronta. Toque em Identificar.';
+    } catch { $('capture-status').textContent = 'Não foi possível abrir a imagem.'; }
+    finally { bitmap?.close(); syncCapture(); }
   });
-});
-$('taxonomy').addEventListener('click', () => action(async () => {
-  $('taxonomy-result').textContent = 'Consultando GBIF…';
-  try {
-    const mapping = await api('/api/taxonomy', { scientificName: round.plant.scientificName, rank: 'species' });
-    $('taxonomy-result').textContent = mapping.state === 'matched' ? `GBIF: ${mapping.acceptedName} · ${mapping.rank}. Correspondência taxonômica encontrada.` : 'Correspondência ausente ou ambígua. A ficha do jogo permanece disponível.';
-  } catch (error) { $('taxonomy-result').textContent = 'GBIF indisponível. Sua descoberta continua salva.'; throw error; }
-}));
-function showDetail(entry) {
-  const number = document.createElement('p'); number.className = 'eyebrow'; number.textContent = `REGISTRO #${String(entry.dexNumber).padStart(3, '0')}`;
-  const title = document.createElement('h2'); title.textContent = entry.name;
-  const name = document.createElement('p'); name.textContent = entry.scientificName;
-  const note = document.createElement('p'); note.textContent = entry.justification ? `Sua anotação: ${entry.justification}` : 'Você ainda não adicionou uma anotação.';
-  const state = document.createElement('p'); state.className = 'muted'; state.textContent = 'Descoberta do jogo. Ilustração estilizada; identificação científica não revisada.';
-  const facts = document.createElement('dl'); facts.className = 'species-facts';
-  for (const [label, value] of [['Família', entry.family], ['Origem', 'Nativa em parte do Nordeste brasileiro'], ['Ambiente', entry.habitat], ['Ocorrência regional', entry.regionalContext], ['Características', entry.description]]) {
-    const term = document.createElement('dt'); term.textContent = label;
-    const detail = document.createElement('dd'); detail.textContent = value ?? 'Não informado';
-    facts.append(term, detail);
+  $('capture-form').addEventListener('submit', event => {
+    event.preventDefault();
+    guard(async () => {
+      syncCapture();
+      $('capture-status').textContent = 'Consultando o iNaturalist…';
+      try { capture = await api('/api/biodex/captures', { raw: prepared }); }
+      catch (error) { $('capture-status').textContent = 'Não foi possível identificar agora.'; throw error; }
+      $('capture-status').textContent = capture.candidates.length ? '' : 'Nenhuma sugestão. Tente uma foto mais próxima e nítida.';
+      renderCandidates();
+    }).finally(syncCapture);
+  });
+  function renderCandidates() {
+    const best = Math.max(...capture.candidates.map(candidate => candidate.score), 1);
+    $('candidates').replaceChildren(...capture.candidates.map(candidate => {
+      const badge = candidate.inBiodex
+        ? el('span', { class: `badge ${candidate.alreadyRegistered ? 'done' : 'in'}`, text: candidate.alreadyRegistered ? `JÁ REGISTRADA · Nº ${pad(candidate.dexNumber)}` : `NA BIODEX · Nº ${pad(candidate.dexNumber)}` })
+        : el('span', { class: 'badge out', text: 'FORA DA BIODEX' });
+      return el('label', { class: 'candidate' },
+        el('input', { type: 'radio', name: 'candidate', value: String(candidate.index), 'aria-label': `${candidate.commonName ?? candidate.scientificName} (${candidate.scientificName})${candidate.inBiodex ? ', está na BioDex' : ', fora da BioDex'}`, onchange: () => { $('confirm').disabled = false; } }),
+        el('span', {}, el('strong', { text: candidate.commonName ?? candidate.scientificName }), el('em', { text: candidate.scientificName }),
+          el('span', { class: 'score', title: 'Força relativa da sugestão' }, el('i', { style: `width:${Math.round(candidate.score / best * 100)}%` }))),
+        badge);
+    }));
+    $('confirm').disabled = true;
+    $('candidates-panel').hidden = !capture.candidates.length;
   }
-  if (entry.taxonomicNote) {
-    const term = document.createElement('dt'); term.textContent = 'Nota taxonômica';
-    const detail = document.createElement('dd'); detail.textContent = entry.taxonomicNote;
-    facts.append(term, detail);
+  $('discard').addEventListener('click', () => { capture = null; $('candidates-panel').hidden = true; $('capture-status').textContent = 'Sem problema. Tente outra foto.'; });
+  $('confirm').addEventListener('click', () => guard(async () => {
+    const choice = document.querySelector('input[name=candidate]:checked');
+    if (!choice || !capture) return;
+    const result = await api(`/api/biodex/captures/${capture.captureId}/confirm`, { body: { index: Number(choice.value) } });
+    const photoUrl = capture.photoUrl;
+    capture = null; $('candidates-panel').hidden = true;
+    const reveal = $('reveal'); reveal.hidden = false;
+    reveal.classList.remove('reveal'); void reveal.offsetWidth; reveal.classList.add('reveal');
+    if (result.result === 'registered') {
+      selected = result.entry.dexNumber;
+      reveal.replaceChildren(el('span', { class: 'eyebrow', text: `NOVO REGISTRO · Nº ${pad(result.entry.dexNumber)}` }), el('img', { src: photoUrl, alt: `Sua foto de ${result.entry.name}` }),
+        el('h3', { text: `${result.entry.name} revelada!` }), el('span', { class: `rarity ${result.entry.rarity}`, text: result.entry.rarityLabel }),
+        el('p', { class: 'xp', text: `+${result.earnedXp} XP` }), el('button', { class: 'capture', type: 'button', text: 'Ver na BioDex', onclick: () => showTab('dex') }));
+    } else if (result.result === 'already_registered') {
+      reveal.replaceChildren(el('h3', { text: `${result.entry.name} já está na sua BioDex` }), el('p', { text: 'Continue explorando para encontrar espécies novas.' }));
+    } else {
+      reveal.replaceChildren(el('span', { class: 'eyebrow', text: 'FORA DA BIODEX' }), el('img', { src: photoUrl, alt: 'Sua foto' }),
+        el('h3', { text: result.extra.commonName ?? result.extra.scientificName }), el('p', { text: `${result.extra.scientificName} ainda não faz parte desta BioDex. Guardamos sua descoberta para futuras versões da BioDex regional.` }),
+        el('p', { class: 'xp', text: result.earnedXp ? `+${result.earnedXp} XP` : 'Espécie já anotada antes: sem XP extra.' }));
+    }
+    $('photo').value = ''; prepared = null; $('photo-preview').hidden = true; $('drop-text').hidden = false; syncCapture();
+    await refresh();
+    if (result.earnedXp) toast(`+${result.earnedXp} XP`);
+  }));
+  function renderExtras() {
+    $('extras').replaceChildren(...(dex.extras.length ? dex.extras.map(extra => el('li', {}, el('img', { src: extra.photoUrl, alt: '' }),
+      el('span', {}, el('strong', { text: extra.commonName ?? extra.scientificName }), el('br'), el('em', { text: `${extra.scientificName} · ${extra.count} registro(s)` }))))
+      : [el('li', { class: 'note', text: 'Nada por aqui ainda.' })]));
   }
-  const refs = document.createElement('div'); const refsTitle = document.createElement('h3'); refsTitle.textContent = 'Fontes consultadas'; refs.append(refsTitle);
-  for (const reference of entry.source.references ?? []) {
-    const paragraph = document.createElement('p'); const link = document.createElement('a'); link.href = reference.url; link.textContent = reference.title; link.target = '_blank'; link.rel = 'noopener noreferrer'; paragraph.append(link); refs.append(paragraph);
-  }
-  const review = document.createElement('p'); review.className = 'muted'; review.textContent = `Fontes consultadas em ${entry.source.consultedOn ?? 'data não informada'}. Revisão botânica e pedagógica humana pendente.`;
-  $('detail-content').replaceChildren(number, window.bioDexArt(entry.illustration), title, name, facts, note, refs, review, state);
-  $('dex-detail').showModal();
-}
-$('close-detail').addEventListener('click', () => $('dex-detail').close());
 
-action(async () => {
-  if (sessionId) {
-    try { await refreshCollection(); }
-    catch (error) { if (![401, 404].includes(error.status)) throw error; sessionId = null; }
+  // ---------- Quiz ----------
+  let quiz = null;
+  async function loadQuiz(skip = false) {
+    try { quiz = await api('/api/biodex/quiz', { body: { skip } }); renderQuiz(); }
+    catch (error) {
+      if (error.code !== 'QUIZ_DONE') throw error;
+      quiz = null;
+      $('quiz-options').replaceChildren(); $('quiz-clues').replaceChildren(); $('quiz-art').replaceChildren();
+      $('quiz-result').hidden = false; $('quiz-result').replaceChildren(el('h3', { text: 'Você conhece todas!' }), el('p', { text: error.message }));
+    }
   }
-  if (!sessionId) {
-    const session = await api('/api/game/sessions'); sessionId = session.sessionId;
-    localStorage.setItem('biodex-session', sessionId); await refreshCollection();
+  function renderQuiz(result) {
+    $('quiz-meta').textContent = `QUEM É ESTA ESPÉCIE? · ${quiz.groupLabel.toUpperCase()}`;
+    $('quiz-rarity').textContent = quiz.rarityLabel; $('quiz-rarity').className = `rarity ${quiz.rarity}`;
+    $('quiz-number').textContent = `Nº ${pad(quiz.dexNumber)}`;
+    $('quiz-art').replaceChildren(window.bioDexSilhouette(quiz.silhouette));
+    $('quiz-clues').replaceChildren(...quiz.clues.map(clue => el('li', {}, el('b', { text: clue.label }), clue.text)));
+    $('quiz-clue').disabled = !quiz.remainingClues;
+    $('quiz-clue').textContent = quiz.remainingClues ? `Mais uma pista (${quiz.remainingClues})` : 'Sem mais pistas';
+    $('quiz-xp').textContent = `Vale ${quiz.potentialXp} XP`;
+    $('quiz-options').replaceChildren(...quiz.options.map(option => el('button', { type: 'button', text: option, onclick: () => guard(() => answer(option)) })));
+    $('quiz-result').hidden = !result;
   }
-  await nextRound();
-});
+  async function answer(option) {
+    const result = await api(`/api/biodex/quiz/${quiz.id}/answer`, { body: { option } });
+    if (!result.correct) { quiz = result.quiz; renderQuiz(); toast('Ainda não! Leia outra pista.'); return; }
+    const entry = result.entry;
+    $('quiz-options').replaceChildren(); $('quiz-clue').disabled = true;
+    $('quiz-result').hidden = false;
+    $('quiz-result').classList.remove('celebrate'); void $('quiz-result').offsetWidth; $('quiz-result').classList.add('celebrate');
+    $('quiz-result').replaceChildren(el('h3', { text: `É ${entry.name}! +${result.earnedXp} XP` }),
+      el('p', { text: `Onde encontrar: ${entry.where}` }), ...entry.institutions.map(item => el('p', { text: `★ ${item.name} — ${item.city}` })),
+      el('p', { class: 'note', text: 'Ela agora aparece com o nome na BioDex. Fotografe para registrar.' }),
+      el('div', { class: 'actions' }, el('button', { class: 'capture', type: 'button', text: 'Próxima espécie', onclick: () => guard(() => loadQuiz()) }),
+        el('button', { class: 'secondary', type: 'button', text: 'Ver na BioDex', onclick: () => { selected = entry.dexNumber; renderList(); renderViewer(); showTab('dex'); } })));
+    quiz = null;
+    await refresh();
+  }
+  $('quiz-clue').addEventListener('click', () => guard(async () => { quiz = await api(`/api/biodex/quiz/${quiz.id}/clue`, { method: 'POST' }); renderQuiz(); }));
+  $('quiz-skip').addEventListener('click', () => guard(() => loadQuiz(true)));
+
+  // ---------- Início ----------
+  guard(async () => {
+    if (sessionId) {
+      try { await refresh(); } catch (error) { if (![401, 404].includes(error.status)) throw error; sessionId = null; }
+    }
+    if (!sessionId) {
+      ({ sessionId } = await api('/api/biodex/sessions', { method: 'POST' }));
+      localStorage.setItem(SESSION_KEY, sessionId);
+      await refresh();
+    }
+    await checkProvider();
+    const start = location.hash.slice(1);
+    showTab(tabs.includes(start) ? start : 'dex');
+  });
+})();

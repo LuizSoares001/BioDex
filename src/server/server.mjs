@@ -8,6 +8,10 @@ import { matchTaxon } from '../modules/taxonomy/service.mjs';
 import { createGame } from '../modules/learning/game.mjs';
 import { nativePlants } from '../../content/plants-northeast.mjs';
 import { gameRoute } from './routes/game.mjs';
+import { biodexRoute } from './routes/biodex.mjs';
+import { createBiodex } from '../modules/collection/biodex.mjs';
+import { createPhotoStore } from '../modules/collection/photo-store.mjs';
+import { biodexSpecies } from '../../content/biodex-species.mjs';
 import { readBody, readJson } from './body.mjs';
 import { serveStatic } from './static.mjs';
 import { createLocalStore } from '../../database/local-store.mjs';
@@ -19,14 +23,25 @@ function json(response, status, payload) {
   response.end(JSON.stringify(payload));
 }
 
-export function createServer({ provider, taxonomyProvider = createGbifClient(), catalog = nativePlants, store } = {}) {
+export function createServer({ provider, taxonomyProvider = createGbifClient(), catalog = nativePlants, store, biodexStore, photos = createPhotoStore() } = {}) {
   const game = createGame(catalog, { snapshot: store?.load(), persistent: !!store });
+  const biodex = createBiodex(biodexSpecies, { snapshot: biodexStore?.load(), photos });
   const server = http.createServer(async (request, response) => {
     try {
       const path = new URL(request.url, 'http://localhost').pathname;
       if (await serveStatic(request, response, path)) return;
       if (path === '/api/health' && request.method === 'GET') {
         return json(response, 200, { status: 'ok', identification: provider ? 'configured' : 'not_configured' });
+      }
+      const dexResult = await biodexRoute({ request, path, biodex, provider, photos, readBody, readJson });
+      if (dexResult) {
+        if (request.method === 'POST' && dexResult.status < 400) biodexStore?.save(biodex.snapshot());
+        if (dexResult.allow) response.setHeader('Allow', dexResult.allow);
+        if (dexResult.photo) {
+          response.writeHead(200, { 'Content-Type': dexResult.photo.mediaType, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+          return response.end(dexResult.photo.bytes);
+        }
+        return json(response, dexResult.status, dexResult.body);
       }
       const gameResult = await gameRoute({ request, path, game, readJson });
       if (gameResult) {
@@ -72,7 +87,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const taxonomyProvider = createGbifClient();
   const provider = token ? createIdentificationPipeline({ visualProvider: createINaturalistClient({ token }), taxonomyProvider }) : undefined;
   const store = createLocalStore(fileURLToPath(new URL('../../database/local/progress.json', import.meta.url)));
-  createServer({ provider, taxonomyProvider, store }).listen(3001, '127.0.0.1', () => {
+  const biodexStore = createLocalStore(fileURLToPath(new URL('../../database/local/biodex.json', import.meta.url)));
+  const photos = createPhotoStore(fileURLToPath(new URL('../../database/local/photos', import.meta.url)));
+  createServer({ provider, taxonomyProvider, store, biodexStore, photos }).listen(3001, '127.0.0.1', () => {
     console.log('Backend local: http://127.0.0.1:3001');
   });
 }

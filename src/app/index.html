@@ -1,43 +1,117 @@
 <!doctype html>
 <html lang="pt-BR">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BioDex — Sua aventura botânica</title><link rel="stylesheet" href="/style.css"><script src="/art.js" defer></script><script src="/app.js" defer></script><script src="/photo.js" defer></script></head>
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BioDex — Biodiversidade do Nordeste</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/silhouettes.js" defer></script><script src="/app.js" defer></script>
+</head>
 <body>
-<header><a class="brand" href="#explore">BIO<span>DEX</span><small>DIÁRIO DE EXPLORAÇÃO</small></a><nav aria-label="Navegação"><a href="#explore">Explorar</a><a href="#collection-title">Coleção</a><a href="#photo-title">Scanner</a></nav><span class="tag">NATIVAS DO NORDESTE</span></header>
-<main>
-  <section class="intro" id="explore"><div><span class="eyebrow">SUA PRÓXIMA DESCOBERTA ESTÁ AQUI</span><h1>Quem é essa <em>planta?</em></h1><p>Leia as pistas. Faça sua aposta. Complete sua BioDex.</p></div><div class="explorer"><span>EXPLORADOR</span><strong id="rank">Iniciante</strong><span id="level">Nível 1</span></div></section>
-  <div class="stats" aria-label="Seu progresso"><div><span class="eyebrow">EXPERIÊNCIA</span><strong id="xp">0 XP</strong></div><div class="xp-track"><label for="xp-bar" id="xp-label">Próximo nível</label><progress id="xp-bar" max="100" value="0"></progress></div><div><span class="eyebrow">REGISTROS DESBLOQUEADOS</span><strong id="progress">Carregando catálogo…</strong></div></div>
-  <p id="message" role="status" aria-live="polite"></p>
-  <div class="columns">
-    <section class="panel" aria-labelledby="game-title">
-      <div class="panel-heading"><h2 id="game-title">Encontro selvagem</h2><span class="chip" id="encounter-state">NÃO IDENTIFICADA</span></div>
-      <div class="mystery" id="mystery" aria-label="Planta desconhecida"><div id="plant-art"></div><span id="mystery-label">?</span><span class="scene-caption">OBSERVE • DESCUBRA • REGISTRE</span></div>
-      <h3 id="plant-title">Uma planta espera por você</h3>
-      <p id="round-info">Comece uma rodada para investigar.</p>
-      <ol id="clues"></ol>
-      <div class="actions"><button id="start" disabled>Começar missão</button><button id="clue" class="secondary" hidden>Revelar pista</button></div>
-      <form id="guess-form" hidden>
-        <label for="answer">Qual é a planta?</label><input id="answer" name="answer" maxlength="200" required autocomplete="off" placeholder="Nome popular ou científico">
-        <label for="justification">O que sustenta sua hipótese? (opcional)</label><textarea id="justification" name="justification" maxlength="2000" placeholder="Se quiser, explique sua resposta."></textarea>
-        <button type="submit" class="capture-button">Registrar descoberta</button>
-      </form>
-      <div id="result" hidden><p>Ficha desbloqueada. Esta é uma resposta do jogo, não uma identificação científica revisada.</p><button id="taxonomy" class="secondary">Consultar taxonomia no GBIF</button><p id="taxonomy-result" role="status"></p></div>
-    </section>
-    <section class="panel dex-panel" aria-labelledby="collection-title"><div class="panel-heading"><h2 id="collection-title">Sua BioDex</h2><span class="chip" id="catalog-count">CATÁLOGO REGIONAL</span></div><p class="muted">Espécies com ocorrência nativa em parte do Nordeste. Inclui Caatinga e Mata Atlântica; não significa exclusividade da região.</p><p id="archive-info" class="muted" hidden></p><p id="empty">Sua aventura começa com a primeira descoberta.</p><div id="collection" class="dex-grid"></div><h3 class="achievement-title">Conquistas</h3><div id="achievements" class="achievements"></div></section>
+<header>
+  <a class="brand" href="#dex">BIO<span>DEX</span><small>NORDESTE</small></a>
+  <nav class="tabs" role="tablist" aria-label="Seções">
+    <button role="tab" id="tab-dex" aria-controls="panel-dex" aria-selected="true">BioDex</button>
+    <button role="tab" id="tab-register" aria-controls="panel-register" aria-selected="false">Registrar</button>
+    <button role="tab" id="tab-quiz" aria-controls="panel-quiz" aria-selected="false">Quiz</button>
+  </nav>
+  <div class="trainer" aria-label="Seu progresso">
+    <span class="counter" title="Espécies registradas com foto"><i class="ball registered" aria-hidden="true"></i><strong id="count-registered">0</strong></span>
+    <span class="counter" title="Espécies descobertas no quiz"><i class="ball seen" aria-hidden="true"></i><strong id="count-seen">0</strong></span>
+    <span class="level"><strong id="level">Nível 1</strong><progress id="xp-bar" max="100" value="0"></progress><small id="xp">0 XP</small></span>
   </div>
-  <section class="panel photo-panel" aria-labelledby="photo-title">
-    <span class="eyebrow">EXPLORE O MUNDO REAL</span><h2 id="photo-title">Scanner de campo</h2>
-    <p>Envie uma imagem de uma planta para comparar sugestões do iNaturalist. Uma sugestão pode ser usada como hipótese na rodada atual.</p>
-    <p id="photo-provider" role="status">Verificando disponibilidade…</p>
-    <form id="photo-form">
-      <label for="photo">Foto da planta</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
-      <p class="muted">JPEG, PNG ou WebP, até 10 MiB. Ao reconhecer, a imagem será enviada ao iNaturalist. Ela não será publicada como observação.</p>
-      <img id="photo-preview" alt="Prévia da foto selecionada" hidden>
-      <button id="recognize" type="submit" disabled>Reconhecer imagem</button>
-    </form>
-    <p id="photo-message" role="status" aria-live="polite"></p>
-    <div id="photo-candidates"></div>
+</header>
+<p id="toast" role="status" aria-live="polite" hidden></p>
+
+<main>
+  <!-- BioDex -->
+  <section id="panel-dex" role="tabpanel" aria-labelledby="tab-dex" class="dex">
+    <div class="viewer-col">
+      <div class="viewer" id="viewer">
+        <span class="viewer-number" id="viewer-number">Nº 001</span>
+        <span class="rarity" id="viewer-rarity"></span>
+        <div class="viewer-art" id="viewer-art"></div>
+        <span class="viewer-state" id="viewer-state"></span>
+      </div>
+      <h1 id="viewer-name">?????</h1>
+      <p class="viewer-sub" id="viewer-sub"></p>
+      <div id="viewer-detail"></div>
+    </div>
+    <div class="list-col">
+      <div class="list-head">
+        <h2>BioDex do Nordeste</h2>
+        <label class="filter"><span class="sr">Filtrar</span>
+          <select id="filter">
+            <option value="all">Todas as espécies</option>
+            <optgroup label="Animais">
+              <option value="aquatica">Vida aquática</option><option value="aves">Aves</option><option value="mamiferos">Mamíferos</option>
+              <option value="insetos">Insetos</option><option value="repteis">Répteis</option><option value="anfibios">Anfíbios</option>
+            </optgroup>
+            <optgroup label="Plantas">
+              <option value="briofitas">Briófitas</option><option value="pteridofitas">Pteridófitas</option><option value="angiospermas">Angiospermas</option>
+            </optgroup>
+            <optgroup label="Situação">
+              <option value="registered">Registradas</option><option value="seen">Descobertas no quiz</option><option value="lendario">Lendárias</option>
+            </optgroup>
+          </select>
+        </label>
+      </div>
+      <ol class="dex-list" id="dex-list" aria-label="Espécies da BioDex"></ol>
+    </div>
   </section>
-  <footer><span id="storage"></span><span>Catálogo demonstrativo · Pistas aguardam revisão · Não é necessário coletar plantas.</span></footer>
-  <dialog id="dex-detail"><button id="close-detail" class="secondary" aria-label="Fechar ficha">Fechar</button><div id="detail-content"></div></dialog>
+
+  <!-- Registrar -->
+  <section id="panel-register" role="tabpanel" aria-labelledby="tab-register" class="register" hidden>
+    <div class="card-panel">
+      <span class="eyebrow">ENCONTROU UM SER VIVO?</span>
+      <h2>Registrar nova espécie</h2>
+      <p>Tire ou escolha uma foto. O iNaturalist sugere quem pode ser, você compara e escolhe. Se a espécie estiver na BioDex, ela é revelada com a sua foto.</p>
+      <p id="provider" class="note">Verificando o serviço de identificação…</p>
+      <form id="capture-form">
+        <label class="drop" for="photo">
+          <img id="photo-preview" alt="Prévia da foto escolhida" hidden>
+          <span id="drop-text">Toque para escolher uma foto<br><small>JPEG, PNG ou WebP, até 10 MiB</small></span>
+        </label>
+        <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="sr">
+        <p class="note">A foto é enviada ao iNaturalist só para sugerir a identificação; ela não é publicada. A localização da foto é removida antes do envio.</p>
+        <button id="identify" class="primary" type="submit" disabled>Identificar</button>
+      </form>
+      <p id="capture-status" role="status" aria-live="polite"></p>
+    </div>
+    <div class="card-panel" id="candidates-panel" hidden>
+      <span class="eyebrow">COMPARE AS SUGESTÕES</span>
+      <h2>Quem é este ser vivo?</h2>
+      <p class="note">Sugestões automáticas não são certeza. Compare a foto com as características antes de escolher.</p>
+      <div id="candidates" class="candidates"></div>
+      <div class="actions"><button id="confirm" class="capture" disabled>Registrar escolha</button><button id="discard" class="secondary">Nenhuma destas</button></div>
+    </div>
+    <div class="card-panel reveal" id="reveal" hidden></div>
+    <div class="card-panel">
+      <span class="eyebrow">FORA DA BIODEX</span>
+      <h2>Outras descobertas</h2>
+      <p class="note">Espécies identificadas que ainda não fazem parte desta BioDex. Em versões futuras, as mais registradas poderão entrar na BioDex da região.</p>
+      <ul id="extras" class="extras"></ul>
+    </div>
+  </section>
+
+  <!-- Quiz -->
+  <section id="panel-quiz" role="tabpanel" aria-labelledby="tab-quiz" class="quiz" hidden>
+    <div class="card-panel quiz-card">
+      <div class="quiz-top"><span class="eyebrow" id="quiz-meta">QUEM É ESTA ESPÉCIE?</span><span class="rarity" id="quiz-rarity"></span></div>
+      <div class="quiz-stage"><div id="quiz-art"></div><span id="quiz-number"></span></div>
+      <ol id="quiz-clues" class="clues"></ol>
+      <div id="quiz-options" class="options"></div>
+      <div class="actions"><button id="quiz-clue" class="secondary">Mais uma pista</button><button id="quiz-skip" class="secondary">Pular</button><span id="quiz-xp" class="note"></span></div>
+      <div id="quiz-result" hidden></div>
+    </div>
+    <aside class="card-panel">
+      <span class="eyebrow">COMO FUNCIONA</span>
+      <h2>Descubra antes de encontrar</h2>
+      <p>O quiz escolhe uma espécie que você ainda não conhece. Leia as pistas e escolha o nome. Acertando, ela aparece com o nome na BioDex, junto com a dica de onde encontrá-la.</p>
+      <p>Para registrar de verdade, ainda é preciso fotografar.</p>
+      <p class="note">Menos pistas e menos erros valem mais XP.</p>
+    </aside>
+  </section>
 </main>
-</body></html>
+<footer>Protótipo do BioDex · Fichas em rascunho, com revisão humana pendente · Sugestões de identificação: iNaturalist; taxonomia: GBIF · <span id="storage"></span></footer>
+</body>
+</html>
