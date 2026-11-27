@@ -1,0 +1,18 @@
+import { readFile } from 'node:fs/promises';
+
+const assets = new Map([
+  ['/', ['../app/index.html', 'text/html; charset=utf-8']],
+  ['/app.js', ['../app/app.js', 'text/javascript; charset=utf-8']],
+  ['/photo.js', ['../app/photo.js', 'text/javascript; charset=utf-8']],
+  ['/art.js', ['../app/art.js', 'text/javascript; charset=utf-8']],
+  ['/style.css', ['../app/style.css', 'text/css; charset=utf-8']],
+]);
+
+export async function serveStatic(request, response, path) {
+  const asset = assets.get(path);
+  if (!asset || !['GET', 'HEAD'].includes(request.method)) return false;
+  const bytes = await readFile(new URL(asset[0], import.meta.url));
+  response.writeHead(200, { 'Content-Type': asset[1], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'" });
+  response.end(request.method === 'HEAD' ? undefined : bytes);
+  return true;
+}
