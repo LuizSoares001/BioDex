@@ -59,7 +59,11 @@ Requisito: Node 20 ou mais novo, sem `npm install`.
 ```bash
 node --test tests/*.test.mjs   # 17 testes; use o glob (node --test tests/ falha)
 node src/server/server.mjs     # http://127.0.0.1:3001
+node scripts/demo-server.mjs   # demonstração sem token: http://127.0.0.1:3002
 ```
+
+- **Demonstração sem iNaturalist:** `scripts/demo-server.mjs` sobe o mesmo app com um identificador simulado e os dados só em memória. Cada foto enviada vira a próxima espécie de uma fila fixa. Serve para mexer nas telas sem gastar a API e sem token.
+- **Quando uma espécie do catálogo não é reconhecida:** a correspondência (`createMatcher` em `src/modules/collection/biodex.mjs`) compara o binômio da sugestão do iNaturalist e o nome aceito pelo GBIF com `scientificName` e `synonyms`. Se não achar, compara o gênero, mas nunca família ou nível acima. Se o iNaturalist usar outro nome para uma espécie da lista, basta acrescentar esse nome em `synonyms` na espécie em `content/biodex-species.mjs`.
 
 - **Token do iNaturalist:** crie `.env.local` na raiz com `INATURALIST_USER_JWT=<token>`. Veja `.env.example`.
   - O JWT vale cerca de 24 h e vem do fluxo autorizado do iNaturalist (conta logada, `https://www.inaturalist.org/users/api_token`).
