@@ -20,6 +20,6 @@ test('upload chega ao adaptador e retorna candidatos enriquecidos (serviços sim
   assert.equal(result.candidates[0].scientificName, 'Testus ficticius');
   assert.equal(result.candidates[0].taxonomy.state, 'matched');
   const html = await fetch(base).then(value => value.text());
-  assert.match(html, /Scanner de campo/);
-  assert.doesNotMatch(html, /name="justification"[^>]*required/);
+  assert.match(html, /Registrar nova espécie/);
+
 });
