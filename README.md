@@ -12,4 +12,4 @@ As regras completas e os itens ainda pendentes de confirmação estão em AGENTS
 
 ## Estado inicial
 
-Somente estrutura e documentação de colaboração. Não há aplicação executável, dependências instaladas nem integrações validadas. A arquitetura e os contratos devem ser acordados antes das implementações dependentes.
+Somente estrutura e documentação de colaboração. Não há aplicação executável, dependências instaladas nem integrações validadas. A arquitetura e os contratos devem ser acordados antes das implementações dependentes..
