@@ -146,6 +146,11 @@ public class ScreenTest {
             try(Profiles db=new Profiles(ctx)) { db.delete(db.authenticate(name,QA_PASSWORD.toCharArray(),false)); }
         }
     }
+    private void openFromCollection(ActivityScenario<MainActivity> screen,String number) throws Exception {
+        until(screen,"location.hash==='#dex' && !document.getElementById('panel-dex').hidden && document.querySelectorAll('.dex-row').length===104");
+        js(screen,"document.querySelector(\".dex-row[aria-label^='Nº "+number+":']\").click()");
+    }
+
     @Test public void offlineQuizThroughRealScreenAndColdStart() throws Exception {
         android.os.Bundle args=InstrumentationRegistry.getArguments();
         String phase=args.getString("updatePhase","");
@@ -155,8 +160,7 @@ public class ScreenTest {
             if (!phase.equals("verify")) try(ActivityScenario<MainActivity> screen=launch()) {
                 enter(screen,name,true);
                 until(screen,"document.querySelectorAll('.dex-row').length===104");
-                js(screen,"document.getElementById('tab-quiz').click()");
-                js(screen,"document.getElementById('quiz-skip').click()");
+                openFromCollection(screen,"001");
                 until(screen,"document.querySelectorAll('#quiz-options button').length===4");
                 for(int i=0;i<4;i++) {
                     js(screen,"document.querySelector('#quiz-options button')?.click()");
@@ -184,19 +188,24 @@ public class ScreenTest {
         try {
             try(ActivityScenario<MainActivity> screen=launch()) {
                 enter(screen,name,true);
-                until(screen,"location.hash==='#quiz' && document.querySelectorAll('#quiz-species optgroup option').length===104 && document.getElementById('quiz-round').hidden");
-                js(screen,"document.getElementById('quiz-species').value='tamandua-tetradactyla';document.getElementById('quiz-start').click()");
+                openFromCollection(screen,"037");
+                until(screen,"location.hash==='#quiz' && document.getElementById('quiz-number').textContent==='Nº 037'");
+                assertEquals("true",js(screen,"document.querySelector(\".dex-row[aria-label^='Nº 037:'] svg\").outerHTML===document.querySelector('#quiz-art svg').outerHTML"));
                 until(screen,"document.getElementById('quiz-clues').textContent.includes('colete') && [...document.querySelectorAll('#quiz-options button')].some(b=>b.textContent==='Tamanduá-mirim')");
                 js(screen,"document.getElementById('quiz-clue').click()");
                 until(screen,"document.querySelectorAll('#quiz-clues li').length===2");
             }
             try(ActivityScenario<MainActivity> screen=launch()) {
+                openFromCollection(screen,"037");
                 until(screen,"document.querySelectorAll('#quiz-clues li').length===2 && location.hash==='#quiz'");
                 js(screen,"[...document.querySelectorAll('#quiz-options button')].find(b=>b.textContent==='Tamanduá-mirim').click()");
                 until(screen,"+document.getElementById('count-seen').textContent===1");
-                js(screen,"document.getElementById('quiz-skip').click()");
-                until(screen,"document.querySelectorAll('#quiz-options button').length===4 && !document.getElementById('quiz-clues').textContent.includes('colete')");
-                js(screen,"document.getElementById('tab-dex').click();document.querySelectorAll('.dex-row')[0].click();document.querySelector('#viewer-detail button').click()");
+                until(screen,"location.hash==='#entry' && document.getElementById('viewer-name').textContent==='Tamanduá-mirim'");
+                js(screen,"document.getElementById('open-dex').click()");
+                openFromCollection(screen,"037");
+                until(screen,"location.hash==='#entry' && document.getElementById('viewer-name').textContent==='Tamanduá-mirim'");
+                screen.onActivity(MainActivity::onBackPressed);
+                openFromCollection(screen,"001");
                 until(screen,"document.getElementById('quiz-number').textContent==='Nº 001' && document.getElementById('quiz-clues').textContent.includes('andada')");
             }
         } finally {
@@ -211,14 +220,13 @@ public class ScreenTest {
             db.delete(db.deviceProfile());
             assertFalse(db.hasProfiles());
             try(ActivityScenario<MainActivity> screen=launch()) {
-                until(screen,"location.hash==='#quiz' && document.querySelectorAll('#quiz-species optgroup option').length===104 && document.getElementById('quiz-round').hidden");
-                js(screen,"document.getElementById('quiz-species').value='pitangus-sulphuratus';document.getElementById('quiz-start').click()");
+                openFromCollection(screen,"015");
                 until(screen,"document.getElementById('quiz-clues').textContent.includes('peito amarelo')");
                 js(screen,"[...document.querySelectorAll('#quiz-options button')].find(b=>b.textContent==='Bem-te-vi').click()");
                 until(screen,"+document.getElementById('count-seen').textContent===1");
             }
             try(ActivityScenario<MainActivity> screen=launch()) {
-                until(screen,"location.hash==='#quiz' && +document.getElementById('count-seen').textContent===1");
+                until(screen,"location.hash==='#dex' && +document.getElementById('count-seen').textContent===1");
                 assertTrue(js(screen,"document.getElementById('xp').textContent").contains("10 XP"));
                 assertTrue(js(screen,"document.getElementById('provider').textContent").contains("Token pessoal"));
             } finally { db.delete(db.deviceProfile()); }
@@ -241,11 +249,14 @@ public class ScreenTest {
                 ctx.getSharedPreferences("entrada",Context.MODE_PRIVATE).edit().clear().commit();
                 try(ActivityScenario<MainActivity> screen=launch()) {
                     enter(screen,name,false);
+                    openFromCollection(screen,"001");
                     until(screen,"location.hash==='#quiz' && document.querySelectorAll('#quiz-options button').length===3 && document.querySelectorAll('#quiz-clues li').length===2");
                     assertTrue(js(screen,"document.getElementById('quiz-clues').textContent").contains("Onde vive"));
                 }
                 try(ActivityScenario<MainActivity> screen=launch()) {
                     until(screen,"document.getElementById('provider').textContent.includes('Token pessoal validado') && document.getElementById('xp').textContent.startsWith('42 XP') && +document.getElementById('count-registered').textContent===1");
+                    openFromCollection(screen,"015");
+                    until(screen,"location.hash==='#entry' && document.getElementById('viewer-state').textContent==='REGISTRADA' && document.getElementById('viewer-name').textContent==='Bem-te-vi'");
                     assertArrayEquals(new byte[]{1,2,3},db.photo(owner,photoId));
                 }
             } finally { vault.clear(); db.delete(owner); }
@@ -305,7 +316,7 @@ public class ScreenTest {
             try(ActivityScenario<MainActivity> screen=launch()) {
                 enter(screen,name,true);
                 until(screen,"document.querySelectorAll('.dex-row').length===104");
-                js(screen,"document.getElementById('tab-register').click()");
+                js(screen,"document.getElementById('open-register').click()");
                 for (String option:new String[]{"Tirar foto","Abrir galeria"}) {
                     js(screen,"document.getElementById('capture-status').textContent='';document.getElementById('photo').click()");
                     tapNative(option);

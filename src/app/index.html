@@ -8,12 +8,7 @@
 </head>
 <body>
 <header>
-  <a class="brand" href="#dex">BIO<span>DEX</span><small>NORDESTE</small></a>
-  <nav class="tabs" role="tablist" aria-label="Seções">
-    <button role="tab" id="tab-dex" aria-controls="panel-dex" aria-selected="true">BioDex</button>
-    <button role="tab" id="tab-register" aria-controls="panel-register" aria-selected="false">Registrar</button>
-    <button role="tab" id="tab-quiz" aria-controls="panel-quiz" aria-selected="false">Quiz</button>
-  </nav>
+  <button class="brand" id="open-dex" type="button" aria-label="Abrir coleção BioDex">BIO<span>DEX</span><small>NORDESTE</small></button>
   <div class="trainer" aria-label="Seu progresso">
     <span class="counter" title="Espécies registradas com foto"><i class="ball registered" aria-hidden="true"></i><strong id="count-registered">0</strong></span>
     <span class="counter" title="Espécies descobertas no quiz"><i class="ball seen" aria-hidden="true"></i><strong id="count-seen">0</strong></span>
@@ -25,8 +20,7 @@
 
 <main>
   <!-- BioDex -->
-  <section id="panel-dex" role="tabpanel" aria-labelledby="tab-dex" class="dex">
-    <div class="viewer-col">
+  <section id="panel-entry" aria-labelledby="viewer-name" class="entry-panel" hidden>
       <div class="viewer" id="viewer">
         <span class="viewer-number" id="viewer-number">Nº 001</span>
         <span class="rarity" id="viewer-rarity"></span>
@@ -36,10 +30,11 @@
       <h1 id="viewer-name">?????</h1>
       <p class="viewer-sub" id="viewer-sub"></p>
       <div id="viewer-detail"></div>
-    </div>
-    <div class="list-col">
+  </section>
+  <section id="panel-dex" aria-label="Coleção BioDex" class="list-col">
       <div class="list-head">
         <h2>BioDex do Nordeste</h2>
+        <button id="open-register" type="button" class="capture">Registrar com foto</button>
         <label class="filter"><span class="sr">Filtrar</span>
           <select id="filter">
             <option value="all">Todas as espécies</option>
@@ -51,17 +46,17 @@
               <option value="briofitas">Briófitas</option><option value="pteridofitas">Pteridófitas</option><option value="angiospermas">Angiospermas</option>
             </optgroup>
             <optgroup label="Situação">
-              <option value="registered">Registradas</option><option value="seen">Descobertas no quiz</option><option value="lendario">Lendárias</option>
+              <option value="registered">Registradas</option><option value="seen">Descobertas no quiz</option><option value="unknown">A descobrir</option><option value="lendario">Lendárias</option>
             </optgroup>
           </select>
         </label>
       </div>
+      <p class="list-hint">Toque numa silhueta desconhecida para adivinhar a espécie.</p>
       <ol class="dex-list" id="dex-list" aria-label="Espécies da BioDex"></ol>
-    </div>
   </section>
 
   <!-- Registrar -->
-  <section id="panel-register" role="tabpanel" aria-labelledby="tab-register" class="register" hidden>
+  <section id="panel-register" aria-label="Registro por foto" class="register" hidden>
     <div class="card-panel">
       <span class="eyebrow">ENCONTROU UM SER VIVO?</span>
       <h2>Registrar nova espécie</h2>
@@ -95,29 +90,16 @@
   </section>
 
   <!-- Quiz -->
-  <section id="panel-quiz" role="tabpanel" aria-labelledby="tab-quiz" class="quiz" hidden>
+  <section id="panel-quiz" aria-labelledby="quiz-meta" class="quiz" hidden>
     <div class="card-panel quiz-card">
-      <div class="round-picker">
-        <label for="quiz-species">Escolher a espécie da rodada</label>
-        <select id="quiz-species"><option value="">Selecione um animal ou planta</option></select>
-        <button id="quiz-start" type="button" class="secondary">Jogar com esta espécie</button>
-      </div>
-      <div id="quiz-round" hidden>
+      <div id="quiz-round">
         <div class="quiz-top"><span class="eyebrow" id="quiz-meta">QUEM É ESTA ESPÉCIE?</span><span class="rarity" id="quiz-rarity"></span></div>
         <div class="quiz-stage"><div id="quiz-art"></div><span id="quiz-number"></span></div>
         <ol id="quiz-clues" class="clues"></ol>
         <div id="quiz-options" class="options"></div>
       </div>
-      <div class="actions"><button id="quiz-clue" class="secondary" hidden>Mais uma pista</button><button id="quiz-skip" class="secondary">Sortear espécie</button><span id="quiz-xp" class="note"></span></div>
-      <div id="quiz-result" hidden></div>
+      <div class="actions"><button id="quiz-clue" class="secondary" hidden>Mais uma pista</button><span id="quiz-xp" class="note"></span></div>
     </div>
-    <aside class="card-panel">
-      <span class="eyebrow">COMO FUNCIONA</span>
-      <h2>Descubra antes de encontrar</h2>
-      <p>Sorteie uma espécie que você ainda não descobriu ou escolha uma para a rodada. Leia as pistas e toque no nome. O primeiro acerto revela onde encontrá-la. Repetir uma descoberta serve para praticar.</p>
-      <p>Para registrar de verdade, ainda é preciso fotografar.</p>
-      <p class="note">Menos pistas e menos erros valem mais XP.</p>
-    </aside>
   </section>
 </main>
 <footer>Protótipo do BioDex · Fichas em rascunho, com revisão humana pendente · Sugestões de identificação: iNaturalist; taxonomia: GBIF · <span id="storage"></span></footer>

@@ -160,7 +160,7 @@ public final class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(false);
         web.setWebViewClient(new LocalPage(this,profiles,owner));
         web.addJavascriptInterface(session,"BioDexAndroid");
-        web.loadUrl(LocalPage.ORIGIN+"/index.html"+(BuildConfig.PERSONAL_TOKEN ? "#quiz" : ""));
+        web.loadUrl(LocalPage.ORIGIN+"/index.html#dex");
         consumeCallback(session);
     }
     private void account(Session s) {
@@ -224,6 +224,19 @@ public final class MainActivity extends Activity {
         try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); return true; }
         catch(ActivityNotFoundException e) { message("Instale ou habilite um navegador para abrir o iNaturalist."); return false; }
     }
+    @Override public void onBackPressed() {
+        Session session=current;
+        if (session!=null) {
+            String url=session.web.getUrl();
+            String panel=url==null ? null : Uri.parse(url).getFragment();
+            if ("quiz".equals(panel) || "entry".equals(panel) || "register".equals(panel)) {
+                session.web.evaluateJavascript("document.getElementById('open-dex').click()",null);
+                return;
+            }
+        }
+        super.onBackPressed();
+    }
+
     private void logout() {
         launchPrefs().edit().remove("perfil").apply();
         closeSession();

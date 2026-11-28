@@ -18,7 +18,7 @@
   let mobile;
   let sessionId = android ? null : localStorage.getItem(SESSION_KEY);
   let dex = null;
-  let selected = 1;
+  let selected = null;
   let busy = false;
 
   async function api(path, { body, raw, method = body === undefined && !raw ? 'GET' : 'POST' } = {}) {
@@ -47,36 +47,32 @@
     finally { busy = false; }
   }
 
-  // ---------- Abas ----------
-  const tabs = ['dex', 'register', 'quiz'];
-  function showTab(name) {
-    for (const tab of tabs) {
-      $(`tab-${tab}`).setAttribute('aria-selected', String(tab === name));
-      $(`panel-${tab}`).hidden = tab !== name;
-    }
+  function showPanel(name) {
+    for (const panel of ['dex', 'entry', 'register', 'quiz']) $(`panel-${panel}`).hidden = panel !== name;
     if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
+    window.scrollTo(0, 0);
   }
-  function openQuiz(speciesId) {
+  $('open-dex').addEventListener('click', () => showPanel('dex'));
+  $('open-register').addEventListener('click', () => showPanel('register'));
+
+  function selectEntry(entry) {
     return guard(async () => {
-      if (speciesId) await loadQuiz(false, speciesId);
-      else if (!quiz && dex?.activeQuiz) { quiz = dex.activeQuiz; renderQuiz(); }
-      showTab('quiz');
+      selected = entry.dexNumber;
+      if (entry.state === 'unknown') {
+        quiz = await api('/api/biodex/quiz', { body: { speciesId: entry.quizSpeciesId } });
+        renderQuiz();
+        showPanel('quiz');
+      } else {
+        renderViewer(entry);
+        showPanel('entry');
+      }
+      renderList();
     });
   }
-  for (const tab of tabs) $(`tab-${tab}`).addEventListener('click', () => tab === 'quiz' ? openQuiz() : showTab(tab));
 
   // ---------- BioDex ----------
   async function refresh() {
     dex = await api('/api/biodex');
-    if ($('quiz-species').options.length === 1) {
-      for (const kingdom of ['Animais', 'Plantas']) {
-        const group = el('optgroup', { label: kingdom });
-        for (const species of dex.quizChoices.filter(s => s.kingdom === kingdom).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))) {
-          group.append(el('option', { value: species.id, text: species.name }));
-        }
-        $('quiz-species').append(group);
-      }
-    }
     $('count-registered').textContent = dex.counts.registered;
     $('count-seen').textContent = dex.counts.seen;
     $('level').textContent = `Nível ${dex.level}`;
@@ -84,13 +80,12 @@
     $('xp-bar').value = dex.xpInLevel;
     $('storage').textContent = `${dex.counts.registered} de ${dex.counts.total} registradas`;
     renderList();
-    renderViewer();
     renderExtras();
   }
   function visible(entry) {
     const filter = $('filter').value;
     if (filter === 'all') return true;
-    if (filter === 'registered' || filter === 'seen') return entry.state === filter;
+    if (['registered', 'seen', 'unknown'].includes(filter)) return entry.state === filter;
     if (filter === 'lendario') return entry.rarity === 'lendario';
     return entry.group === filter;
   }
@@ -104,8 +99,8 @@
       const label = entry.state === 'unknown' ? '?????' : entry.name;
       const button = el('button', {
         type: 'button', class: `dex-row ${entry.state}`, 'aria-current': String(entry.dexNumber === selected),
-        'aria-label': `Nº ${pad(entry.dexNumber)}: ${entry.state === 'unknown' ? 'espécie não descoberta' : entry.name}${entry.state === 'registered' ? ', registrada' : ''}`,
-        onclick: () => { selected = entry.dexNumber; renderList(); renderViewer(); if (matchMedia('(max-width: 900px)').matches) $('viewer').scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+        'aria-label': `Nº ${pad(entry.dexNumber)}: ${entry.state === 'unknown' ? 'espécie não descoberta, toque para adivinhar' : entry.name}${entry.state === 'registered' ? ', registrada' : ''}`,
+        onclick: () => selectEntry(entry),
       }, ball, el('span', { class: 'thumb' }, thumb(entry)), el('span', { class: 'num', text: `Nº ${pad(entry.dexNumber)}` }), el('span', { class: 'name', text: label }),
       el('span', { class: `tag ${entry.rarity}`, text: entry.rarity === 'lendario' ? '★ LENDÁRIA' : entry.groupLabel.toUpperCase() }));
       return el('li', {}, button);
@@ -113,8 +108,7 @@
     $('dex-list').replaceChildren(...(rows.length ? rows : [el('li', { class: 'empty-list', text: 'Nenhuma espécie neste filtro ainda.' })]));
   }
   function fact(label, value, wide) { return value ? el('div', { class: wide ? 'wide' : '' }, el('dt', { text: label }), el('dd', { text: value })) : null; }
-  function renderViewer() {
-    const entry = dex.entries.find(item => item.dexNumber === selected) ?? dex.entries[0];
+  function renderViewer(entry) {
     $('viewer').className = `viewer ${entry.state}`;
     $('viewer-number').textContent = `Nº ${pad(entry.dexNumber)}`;
     $('viewer-rarity').textContent = entry.rarityLabel; $('viewer-rarity').className = `rarity ${entry.rarity}`;
@@ -136,11 +130,7 @@
       detail.push(el('div', { class: 'hint' }, el('p', {}, el('strong', { text: 'Você já sabe quem é. Agora encontre e fotografe!' })),
         el('p', { text: `Onde encontrar: ${entry.where}` }),
         ...entry.institutions.map(item => el('p', { text: `★ ${item.name} — ${item.city}` })),
-        el('button', { class: 'capture', type: 'button', text: 'Registrar com foto', onclick: () => showTab('register') })));
-    } else {
-      detail.push(el('div', { class: 'hint' },
-        el('p', { text: entry.rarity === 'lendario' ? 'Espécie lendária: rara ou ameaçada. Só é possível registrá-la em zoológicos, aquários ou jardins botânicos do Nordeste.' : 'Ainda não descoberta. Fotografe para registrar ou use o quiz para descobrir quem é.' }),
-        el('button', { class: 'secondary', type: 'button', text: 'Adivinhar esta espécie', onclick: () => openQuiz(entry.quizSpeciesId) })));
+        el('button', { class: 'capture', type: 'button', text: 'Registrar com foto', onclick: () => showPanel('register') })));
     }
     $('viewer-detail').replaceChildren(...detail);
   }
@@ -238,7 +228,7 @@
       selected = result.entry.dexNumber;
       reveal.replaceChildren(el('span', { class: 'eyebrow', text: `NOVO REGISTRO · Nº ${pad(result.entry.dexNumber)}` }), el('img', { src: photoUrl, alt: `Sua foto de ${result.entry.name}` }),
         el('h3', { text: `${result.entry.name} revelada!` }), el('span', { class: `rarity ${result.entry.rarity}`, text: result.entry.rarityLabel }),
-        el('p', { class: 'xp', text: `+${result.earnedXp} XP` }), el('button', { class: 'capture', type: 'button', text: 'Ver na BioDex', onclick: () => showTab('dex') }));
+        el('p', { class: 'xp', text: `+${result.earnedXp} XP` }), el('button', { class: 'capture', type: 'button', text: 'Ver na BioDex', onclick: () => { selected = result.entry.dexNumber; renderViewer(result.entry); showPanel('entry'); } }));
     } else if (result.result === 'already_registered') {
       reveal.replaceChildren(el('h3', { text: `${result.entry.name} já está na sua BioDex` }), el('p', { text: 'Continue explorando para encontrar espécies novas.' }));
     } else {
@@ -258,20 +248,8 @@
 
   // ---------- Quiz ----------
   let quiz = null;
-  async function loadQuiz(skip = false, speciesId) {
-    try { quiz = await api('/api/biodex/quiz', { body: { skip, speciesId } }); renderQuiz(); }
-    catch (error) {
-      if (error.code !== 'QUIZ_DONE') throw error;
-      quiz = null;
-      $('quiz-round').hidden = true; $('quiz-clue').hidden = true;
-      $('quiz-options').replaceChildren(); $('quiz-clues').replaceChildren(); $('quiz-art').replaceChildren();
-      $('quiz-clue').disabled = true;
-      for (const id of ['quiz-number', 'quiz-rarity', 'quiz-xp']) $(id).textContent = '';
-      $('quiz-result').hidden = false; $('quiz-result').replaceChildren(el('h3', { text: 'Você conhece todas!' }), el('p', { text: error.message }));
-    }
-  }
-  function renderQuiz(result) {
-    $('quiz-round').hidden = false; $('quiz-clue').hidden = false;
+  function renderQuiz() {
+    $('quiz-clue').hidden = false;
     $('quiz-meta').textContent = `QUEM É ESTA ESPÉCIE? · ${quiz.groupLabel.toUpperCase()}`;
     $('quiz-rarity').textContent = quiz.rarityLabel; $('quiz-rarity').className = `rarity ${quiz.rarity}`;
     $('quiz-number').textContent = `Nº ${pad(quiz.dexNumber)}`;
@@ -281,40 +259,18 @@
     $('quiz-clue').textContent = quiz.remainingClues ? `Mais uma pista (${quiz.remainingClues})` : 'Sem mais pistas';
     $('quiz-xp').textContent = `Vale ${quiz.potentialXp} XP`;
     $('quiz-options').replaceChildren(...quiz.options.map(option => el('button', { type: 'button', text: option, onclick: () => guard(() => answer(option)) })));
-    $('quiz-result').hidden = !result;
   }
   async function answer(option) {
     const result = await api(`/api/biodex/quiz/${quiz.id}/answer`, { body: { option } });
     if (!result.correct) { quiz = result.quiz; renderQuiz(); toast('Ainda não! Leia outra pista.'); return; }
-    const entry = result.entry;
-    $('quiz-options').replaceChildren(); $('quiz-clue').disabled = true;
-    $('quiz-result').hidden = false;
-    $('quiz-result').classList.remove('celebrate'); void $('quiz-result').offsetWidth; $('quiz-result').classList.add('celebrate');
-    $('quiz-result').replaceChildren(el('h3', { text: `É ${entry.name}! +${result.earnedXp} XP` }),
-      el('p', { text: `Onde encontrar: ${entry.where}` }), ...entry.institutions.map(item => el('p', { text: `★ ${item.name} — ${item.city}` })),
-      el('p', { class: 'note', text: 'Ela agora aparece com o nome na BioDex. Fotografe para registrar.' }),
-      el('div', { class: 'actions' }, el('button', { class: 'capture', type: 'button', text: 'Próxima espécie', onclick: () => guard(() => loadQuiz()) }),
-        el('button', { class: 'secondary', type: 'button', text: 'Ver na BioDex', onclick: () => { selected = entry.dexNumber; renderList(); renderViewer(); showTab('dex'); } })));
+    selected = result.entry.dexNumber;
     quiz = null;
     await refresh();
+    renderViewer(result.entry);
+    showPanel('entry');
+    toast(`Você descobriu ${result.entry.name}! +${result.earnedXp} XP`);
   }
   $('quiz-clue').addEventListener('click', () => guard(async () => { quiz = await api(`/api/biodex/quiz/${quiz.id}/clue`, { method: 'POST' }); renderQuiz(); }));
-  $('quiz-skip').addEventListener('click', () => guard(() => loadQuiz(true)));
-  $('quiz-start').addEventListener('click', () => {
-    const speciesId = $('quiz-species').value;
-    if (!speciesId) return toast('Escolha uma espécie para a rodada.');
-    guard(async () => {
-      await loadQuiz(true, speciesId);
-      $('quiz-species').value = '';
-    });
-  });
-
-  async function startTab() {
-    const start = location.hash.slice(1);
-    if (dex.activeQuiz) { quiz = dex.activeQuiz; renderQuiz(); }
-    showTab(tabs.includes(start) ? start : 'dex');
-  }
-
   // ---------- Início ----------
   guard(async () => {
     if (android) {
@@ -323,7 +279,7 @@
       window.addEventListener('biodex-provider', checkProvider);
       await refresh();
       await checkProvider();
-      await startTab();
+      showPanel('dex');
       return;
     }
     if (sessionId) {
@@ -335,6 +291,6 @@
       await refresh();
     }
     await checkProvider();
-    await startTab();
+    showPanel(location.hash === '#register' ? 'register' : 'dex');
   });
 })();
