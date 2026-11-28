@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        if (BuildConfig.PERSONAL_TOKEN && current!=null) current.refreshProvider();
         if (inBrowser && current!=null) {
             inBrowser=false;
             Session session=current;
@@ -134,8 +135,16 @@ public final class MainActivity extends Activity {
     private void account(Session s) {
         s.job(()->s.inat.linked(),linked->{
             String[] actions={linked ? "Desconectar iNaturalist" : "Conectar iNaturalist","Gerenciar autorizações no iNaturalist","Sair do perfil","Excluir perfil neste aparelho"};
+            if (BuildConfig.PERSONAL_TOKEN) {
+                actions[0]="Token pessoal iNaturalist";
+                actions[1]="Remover token deste perfil";
+            }
             new AlertDialog.Builder(this).setTitle(s.name).setItems(actions,(d,i)->{
-                if(i==0 && linked) s.job(()->{s.inat.disconnect();return null;},value->{
+                if(i==0 && BuildConfig.PERSONAL_TOKEN) personalToken(s,linked);
+                else if(i==1 && BuildConfig.PERSONAL_TOKEN) s.job(()->{s.inat.disconnect();return null;},value->{
+                    s.refreshProvider(); message("Token removido deste perfil.");
+                });
+                else if(i==0 && linked) s.job(()->{s.inat.disconnect();return null;},value->{
                     s.refreshProvider(); message("Vínculo removido do aparelho. Para revogar no iNaturalist, abra Gerenciar autorizações.");
                 });
                 else if(i==0) new AlertDialog.Builder(this).setTitle("Conectar iNaturalist")
@@ -152,6 +161,33 @@ public final class MainActivity extends Activity {
                     },ignored->logout())).show();
             }).show();
         });
+    }
+    private void personalToken(Session s, boolean linked) {
+        LinearLayout form=column();
+        form.setPadding(dp(20),dp(8),dp(20),dp(4));
+        form.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        String status=linked ? "Este perfil já possui um token. " : "";
+        form.addView(label(status+"Abra a página oficial no navegador, copie o token da sua conta e volte aqui. O BioDex verifica o token com o iNaturalist e o guarda neste perfil.",16));
+        form.addView(button("Abrir página do token",()->browse(Inat.TOKEN_PAGE)));
+        EditText input=new EditText(this);
+        input.setHint("Cole o JWT ou o JSON da página");
+        input.setSingleLine();
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setSaveEnabled(false);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(20000)});
+        form.addView(input);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Token pessoal iNaturalist").setView(form)
+            .setNegativeButton("Cancelar",null)
+            .setPositiveButton("Validar e salvar",(d,i)->{
+                String paste=input.getText().toString();
+                s.job(()->{s.inat.savePersonal(paste);return null;},ignored->{
+                    message("Token confirmado pelo iNaturalist e salvo neste perfil."); s.refreshProvider();
+                });
+            }).create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(d->input.getText().clear());
+        dialog.show();
     }
     private boolean browse(String url) {
         try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); return true; }
@@ -189,7 +225,7 @@ public final class MainActivity extends Activity {
         final Inat inat;
         Session(String owner,String name,WebView web) {
             this.owner=owner; this.name=name; this.web=web;
-            inat=new Inat(new Vault(profiles,owner),remote,BuildConfig.CLIENT_ID,BuildConfig.VISION_APPROVED);
+            inat=new Inat(new Vault(profiles,owner),remote,BuildConfig.CLIENT_ID,BuildConfig.VISION_APPROVED,BuildConfig.PERSONAL_TOKEN);
         }
         <T> void job(Callable<T> task,Done<T> done) {
             worker.execute(()->{

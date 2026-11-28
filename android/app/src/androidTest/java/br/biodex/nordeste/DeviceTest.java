@@ -29,7 +29,7 @@ public class DeviceTest {
         bob=profiles.authenticate("Teste "+UUID.randomUUID(),password(),true);
         vault=new Vault(profiles,alice);
         provider=new FakeProvider();
-        inat=new Inat(vault,provider,"cadastro-de-teste",true);
+        inat=new Inat(vault,provider,"cadastro-de-teste",true,false);
     }
     @After public void clean() throws Exception {
         vault.clear(); profiles.delete(alice); profiles.delete(bob); profiles.close();
@@ -38,8 +38,14 @@ public class DeviceTest {
         int jwtCalls,photoCalls;
         boolean rejectJwt,offline,invalidAuth;
         String tokenForm;
+        String personalSent;
         @Override JSONObject json(String url,String auth,String type,byte[] body) throws Exception {
             if (offline) throw new UserMessage("Falha de conexão.");
+            if (Inat.ME.equals(url)) {
+                if (invalidAuth) throw new Status(401);
+                personalSent=auth;
+                return new JSONObject().put("results",new JSONArray().put(new JSONObject().put("id",123)));
+            }
             if (url.endsWith("/oauth/token")) {
                 assertNull(auth);
                 tokenForm=new String(body,StandardCharsets.US_ASCII);
@@ -69,13 +75,13 @@ public class DeviceTest {
         assertNull(form.getQueryParameter("client_secret"));
         assertTrue(inat.linked());
         assertFalse(new String(profiles.secret(alice),StandardCharsets.ISO_8859_1).contains("oauth-sintetico"));
-        assertFalse(new Inat(new Vault(profiles,bob),provider,"id",true).linked());
+        assertFalse(new Inat(new Vault(profiles,bob),provider,"id",true,false).linked());
     }
     @Test public void pkceRejectsWrongStateOtherProfileCancellationAndReplay() throws Exception {
         assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",Inat.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"));
         Uri request=Uri.parse(inat.begin());
         assertThrows(UserMessage.class,()->inat.finish(Uri.parse(Inat.REDIRECT+"?state=falso&code=teste")));
-        Inat other=new Inat(new Vault(profiles,bob),provider,"id",true);
+        Inat other=new Inat(new Vault(profiles,bob),provider,"id",true,false);
         assertThrows(UserMessage.class,()->other.finish(callback(request)));
         Uri cancel=Uri.parse(Inat.REDIRECT).buildUpon().appendQueryParameter("state",request.getQueryParameter("state")).appendQueryParameter("error","access_denied").build();
         assertThrows(UserMessage.class,()->inat.finish(cancel));
@@ -98,12 +104,48 @@ public class DeviceTest {
         inat.identify(new byte[0]);
         assertEquals(3,provider.jwtCalls);
         int before=provider.photoCalls;
-        assertThrows(UserMessage.class,()->new Inat(vault,provider,"id",false).identify(new byte[0]));
+        assertThrows(UserMessage.class,()->new Inat(vault,provider,"id",false,false).identify(new byte[0]));
         assertEquals(before,provider.photoCalls);
         vault.write(vault.read().put("until",1));
         provider.invalidAuth=true;
         assertThrows(UserMessage.class,()->inat.identify(new byte[0]));
         assertFalse(inat.linked());
+    }
+
+    @Test public void personalTokenValidatedReplacedAndScoped() throws Exception {
+        Inat manual=new Inat(vault,provider,"",false,true);
+        String claims=new JSONObject().put("exp",System.currentTimeMillis()/1000+3600).toString();
+        String token="e30."+Base64.encodeToString(claims.getBytes(StandardCharsets.UTF_8),Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING)+".assinatura";
+        manual.savePersonal(new JSONObject().put("api_token",token).toString());
+        assertEquals(token,provider.personalSent);
+        assertTrue(manual.linked());
+        assertFalse(new Inat(new Vault(profiles,bob),provider,"",true,true).linked());
+        assertFalse(new String(profiles.secret(alice),StandardCharsets.ISO_8859_1).contains(token));
+        assertThrows(UserMessage.class,()->manual.identify(new byte[0]));
+        assertEquals(0,provider.photoCalls);
+        String next=token+"2";
+        provider.offline=true;
+        assertThrows(UserMessage.class,()->manual.savePersonal(next));
+        provider.offline=false; provider.invalidAuth=true;
+        assertThrows(UserMessage.class,()->manual.savePersonal(next));
+        assertEquals(token,vault.read().getString("personalJwt"));
+        provider.invalidAuth=false;
+        manual.savePersonal(next);
+        assertEquals(next,vault.read().getString("personalJwt"));
+        Inat approved=new Inat(vault,provider,"",true,true);
+        approved.identify(new byte[0]);
+        provider.rejectJwt=true;
+        assertThrows(UserMessage.class,()->approved.identify(new byte[0]));
+        assertFalse(manual.linked());
+        assertEquals(0,provider.jwtCalls);
+        assertThrows(UserMessage.class,()->manual.savePersonal("valor inválido"));
+        assertThrows(UserMessage.class,()->manual.savePersonal("e30.eyJleHAiOjF9.YQ"));
+        manual.savePersonal(token);
+        vault.write(vault.read().put("until",1));
+        assertFalse(manual.linked());
+        assertThrows(UserMessage.class,()->approved.identify(new byte[0]));
+        manual.disconnect();
+        assertNull(profiles.secret(alice));
     }
 
     @Test public void databaseReopensWithProfileIsolationAndDeletion() throws Exception {

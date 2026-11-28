@@ -3,7 +3,7 @@ plugins { id 'com.android.application' version '8.8.2' }
 def clientId = providers.gradleProperty('inatClientId').orElse('').get()
 if (!(clientId ==~ /[a-zA-Z0-9_-]{0,200}/)) throw new GradleException('client_id público inválido')
 def vision = providers.gradleProperty('inatVisionApproved').orElse('false').get()
-if (!(vision in ['true', 'false']) || (vision == 'true' && !clientId)) throw new GradleException('Verifique a configuração do iNaturalist')
+if (!(vision in ['true', 'false'])) throw new GradleException('Verifique a configuração do iNaturalist')
 
 android {
     namespace 'br.biodex.nordeste'
@@ -12,11 +12,12 @@ android {
         applicationId 'br.biodex.nordeste'
         minSdk 28
         targetSdk 35
-        versionCode 2
-        versionName '0.1.1'
+        versionCode 3
+        versionName '0.1.2'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'CLIENT_ID', '"' + clientId + '"'
         buildConfigField 'boolean', 'VISION_APPROVED', vision
+        buildConfigField 'boolean', 'PERSONAL_TOKEN', 'false'
     }
     buildFeatures { buildConfig true }
     buildTypes {
@@ -25,6 +26,11 @@ android {
             signingConfig signingConfigs.debug
             matchingFallbacks = ['release']
             debuggable false
+        }
+        personal {
+            initWith pilot
+            matchingFallbacks = ['release']
+            buildConfigField 'boolean', 'PERSONAL_TOKEN', 'true'
         }
     }
     compileOptions {

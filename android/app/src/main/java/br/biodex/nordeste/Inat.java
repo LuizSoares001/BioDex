@@ -9,6 +9,9 @@ import org.json.*;
 final class Inat {
     static final String REDIRECT = "br.biodex.nordeste://oauth/callback";
     static final String MANAGE = Remote.SITE + "/oauth/authorized_applications";
+    static final String TOKEN_PAGE = Remote.SITE + "/users/api_token";
+    static final String ME = "https://api.inaturalist.org/v1/users/me";
+    static final String RENEW = "Atualize o token em Perfil → Token pessoal iNaturalist.";
     interface Secrets {
         JSONObject read() throws Exception;
         void write(JSONObject value) throws Exception;
@@ -18,8 +21,10 @@ final class Inat {
     private final Remote remote;
     private final String clientId;
     private final boolean vision;
-    Inat(Secrets vault, Remote remote, String clientId, boolean vision) {
+    private final boolean personal;
+    Inat(Secrets vault, Remote remote, String clientId, boolean vision, boolean personal) {
         this.vault = vault; this.remote = remote; this.clientId = clientId; this.vision = vision;
+        this.personal = personal;
     }
     private static String b64(byte[] bytes) {
         return Base64.encodeToString(bytes,Base64.NO_PADDING | Base64.NO_WRAP | Base64.URL_SAFE);
@@ -33,7 +38,38 @@ final class Inat {
     static String challenge(String verifier) throws Exception {
         return b64(MessageDigest.getInstance("SHA-256").digest(ascii(verifier)));
     }
-    boolean linked() throws Exception { return vault.read().has("access"); }
+    boolean linked() throws Exception {
+        JSONObject data = vault.read();
+        return personal ? data.has("personalJwt") && data.optLong("until") > System.currentTimeMillis() : data.has("access");
+    }
+
+    void savePersonal(String paste) throws Exception {
+        if (!personal) throw new UserMessage("Entrada manual disponível no protótipo pessoal.");
+        String token = paste.trim();
+        long now = System.currentTimeMillis();
+        long until = now + 24 * 60 * 60_000L;
+        try {
+            if (token.startsWith("{")) token = new JSONObject(token).getString("api_token").trim();
+            if (token.length() > 16384 || !token.matches("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"))
+                throw new IllegalArgumentException();
+            String payload = token.split("\\.")[1];
+            JSONObject claims = new JSONObject(new String(Base64.decode(payload,Base64.URL_SAFE),StandardCharsets.UTF_8));
+            if (claims.has("exp")) until = Math.min(until,Math.multiplyExact(claims.getLong("exp"),1000L));
+        } catch (IllegalArgumentException | ArithmeticException | JSONException e) {
+            throw new UserMessage("Cole o JWT ou o JSON da página de token do iNaturalist.");
+        }
+        if (until <= now) throw new UserMessage("Este token já expirou. "+RENEW);
+        // A assinatura e a aceitação da credencial são verificadas pelo provedor.
+        try {
+            JSONObject me = remote.json(ME,token,null,null);
+            if (me.getJSONArray("results").getJSONObject(0).getLong("id") <= 0)
+                throw new UserMessage("O iNaturalist não confirmou a conta deste token.");
+        } catch (Remote.Status e) {
+            if (e.status == 401 || e.status == 403) throw new UserMessage("O iNaturalist recusou o token. "+RENEW);
+            throw e;
+        }
+        vault.write(new JSONObject().put("personalJwt",token).put("until",until));
+    }
 
     String begin() throws Exception {
         if (clientId.isEmpty()) throw new UserMessage("Esta versão precisa do cadastro público do BioDex no iNaturalist.");
@@ -52,6 +88,7 @@ final class Inat {
                 "oauth".equals(uri.getEncodedAuthority()) && "/callback".equals(uri.getEncodedPath()) && uri.getFragment() == null;
     }
     void finish(Uri uri) throws Exception {
+        if (personal) throw new UserMessage("Use Perfil → Token pessoal iNaturalist neste protótipo.");
         JSONObject data = vault.read(), pending = data.optJSONObject("pending");
         if (!isCallback(uri) || pending == null || uri.getQueryParameters("state").size()!=1 ||
             !MessageDigest.isEqual(ascii(pending.getString("state")),ascii(uri.getQueryParameter("state"))))
@@ -100,6 +137,16 @@ final class Inat {
     JSONObject identify(byte[] jpeg) throws Exception {
         if (!vision) throw new UserMessage("Uso do reconhecimento visual pela BioDex aguarda autorização.");
         JSONObject data = vault.read();
+        if (personal) {
+            if (!data.has("personalJwt") || data.optLong("until") <= System.currentTimeMillis())
+                throw new UserMessage(RENEW);
+            try { return remote.suggest(data.getString("personalJwt"),jpeg); }
+            catch (Remote.Status e) {
+                if (e.status != 401) throw e;
+                vault.clear();
+                throw new UserMessage("O iNaturalist recusou o token salvo. "+RENEW);
+            }
+        }
         String token = jwt(data,false);
         try { return remote.suggest(token,jpeg); }
         catch (Remote.Status e) {
@@ -120,6 +167,11 @@ final class Inat {
 
     JSONObject health() throws Exception {
         boolean linked = linked();
+        if (personal) {
+            String message = linked ? "Token pessoal validado. " : RENEW+" ";
+            message += vision ? "A consulta por foto requer internet." : "Identificação por foto aguarda liberação para o BioDex.";
+            return new JSONObject().put("identification",linked && vision ? "configured" : "not_configured").put("message",message);
+        }
         String message = clientId.isEmpty() ? "Este APK aguarda o cadastro iNaturalist da BioDex." :
             !vision ? (linked ? "Conta conectada. " : "")+"O reconhecimento visual aguarda autorização para uso pela BioDex." :
             linked ? "Conta iNaturalist conectada. Identificação por foto requer internet." :

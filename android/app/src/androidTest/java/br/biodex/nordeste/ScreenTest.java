@@ -58,6 +58,51 @@ public class ScreenTest {
         }
         fail("Tela não atingiu a condição: "+expr+"; aviso "+js(screen,"document.getElementById('toast')?.textContent"));
     }
+    private void tapNative(String label) {
+        android.app.Instrumentation runner=InstrumentationRegistry.getInstrumentation();
+        String pkg=runner.getTargetContext().getPackageName();
+        long end=SystemClock.elapsedRealtime()+5000;
+        while (SystemClock.elapsedRealtime()<end) {
+            android.view.accessibility.AccessibilityNodeInfo root=runner.getUiAutomation().getRootInActiveWindow();
+            if (root!=null && pkg.contentEquals(String.valueOf(root.getPackageName()))) {
+                for (android.view.accessibility.AccessibilityNodeInfo item:root.findAccessibilityNodeInfosByText(label)) {
+                    if (!label.equalsIgnoreCase(String.valueOf(item.getText()))) continue;
+                    while (item!=null && !item.isClickable()) item=item.getParent();
+                    if (item!=null && item.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)) return;
+                }
+            }
+            SystemClock.sleep(100);
+        }
+        fail("Botão indisponível: "+label);
+    }
+    @Test public void personalTokenOpensOfficialPage() throws Exception {
+        android.app.Instrumentation runner=InstrumentationRegistry.getInstrumentation();
+        Context ctx=runner.getTargetContext();
+        String name="Token-"+UUID.randomUUID();
+        CompletableFuture<String> destination=new CompletableFuture<>();
+        android.app.Instrumentation.ActivityMonitor browser=new android.app.Instrumentation.ActivityMonitor() {
+            @Override public android.app.Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                if (!Intent.ACTION_VIEW.equals(intent.getAction())) return null;
+                destination.complete(intent.getDataString());
+                return new android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED,null);
+            }
+        };
+        try(ActivityScenario<MainActivity> screen=ActivityScenario.launch(MainActivity.class)) {
+            enter(screen,name,true);
+            until(screen,"document.querySelectorAll('.dex-row').length===104");
+            // O mesmo pacote de testes também pode ser executado sobre a variante OAuth.
+            org.junit.Assume.assumeTrue(js(screen,"document.getElementById('provider').textContent").contains("Token pessoal"));
+            runner.addMonitor(browser);
+            tapNative("Perfil · "+name);
+            tapNative("Token pessoal iNaturalist");
+            tapNative("Abrir página do token");
+            assertEquals(Inat.TOKEN_PAGE,destination.get(5,TimeUnit.SECONDS));
+            tapNative("Cancelar");
+        } finally {
+            runner.removeMonitor(browser);
+            try(Profiles db=new Profiles(ctx)) { db.delete(db.authenticate(name,QA_PASSWORD.toCharArray(),false)); }
+        }
+    }
     @Test public void offlineQuizThroughRealScreenAndColdStart() throws Exception {
         android.os.Bundle args=InstrumentationRegistry.getArguments();
         String phase=args.getString("updatePhase","");
