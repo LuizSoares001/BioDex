@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from '../src/server/server.mjs';
 
+test('a demonstração se apresenta como simulação antes do envio de uma foto', async t => {
+  const server = createServer({ provider: { simulated: true } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/health`);
+  assert.equal((await response.json()).identification, 'simulated');
+});
+
 test('API local valida entrada e não inventa identificação sem provedor', async (t) => {
   const server = createServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

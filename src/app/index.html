@@ -20,6 +20,7 @@
     <span class="level"><strong id="level">Nível 1</strong><progress id="xp-bar" max="100" value="0"></progress><small id="xp">0 XP</small></span>
   </div>
 </header>
+<p id="demo-banner" class="note" role="status" hidden>Demonstração · Sugestões de foto simuladas em sequência.</p>
 <p id="toast" role="status" aria-live="polite" hidden></p>
 
 <main>
@@ -72,7 +73,7 @@
           <span id="drop-text">Toque para escolher uma foto<br><small>JPEG, PNG ou WebP, até 10 MiB</small></span>
         </label>
         <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="sr">
-        <p class="note">A foto é enviada ao iNaturalist só para sugerir a identificação; ela não é publicada. A localização da foto é removida antes do envio.</p>
+        <p id="photo-privacy" class="note">Ao identificar, o BioDex envia a foto sem localização ao iNaturalist e consulta os nomes sugeridos no GBIF. A foto não é publicada.</p>
         <button id="identify" class="primary" type="submit" disabled>Identificar</button>
       </form>
       <p id="capture-status" role="status" aria-live="polite"></p>

@@ -14,12 +14,15 @@
   };
   const pad = number => String(number).padStart(3, '0');
   const SESSION_KEY = 'biodex-dex-session';
-  let sessionId = localStorage.getItem(SESSION_KEY);
+  const android = typeof window.BioDexAndroid !== 'undefined';
+  let mobile;
+  let sessionId = android ? null : localStorage.getItem(SESSION_KEY);
   let dex = null;
   let selected = 1;
   let busy = false;
 
   async function api(path, { body, raw, method = body === undefined && !raw ? 'GET' : 'POST' } = {}) {
+    if (android) return mobile.request(path, { body, raw });
     const headers = sessionId ? { 'X-BioDex-Session': sessionId } : {};
     if (raw) headers['Content-Type'] = raw.type;
     else if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -135,16 +138,29 @@
   let capture = null;
   async function checkProvider() {
     try {
-      const health = await fetch('/api/health').then(response => response.json());
-      configured = health.identification === 'configured';
-      $('provider').textContent = configured ? 'Identificação por foto ativa (iNaturalist).' : 'A identificação por foto ainda não foi configurada neste computador. O quiz continua disponível.';
+      const health = await api('/api/health');
+      configured = ['configured', 'simulated'].includes(health.identification);
+      $('demo-banner').hidden = health.identification !== 'simulated';
+      $('provider').textContent = health.message ?? ({
+        configured: 'Identificação por foto ativa (iNaturalist).',
+        simulated: 'Demonstração simulada. As sugestões seguem uma fila fixa e a foto fica neste computador.',
+        not_configured: 'Identificação por foto sem configuração. O quiz continua disponível.',
+      })[health.identification];
+      $('photo-privacy').hidden = health.identification === 'simulated';
     } catch { $('provider').textContent = 'Não foi possível verificar o servidor.'; }
     syncCapture();
   }
   function syncCapture() { $('identify').disabled = busy || !configured || !prepared; }
-  $('photo').addEventListener('change', async () => {
+  $('photo').addEventListener('change', () => preparePhoto($('photo').files[0]));
+  if (android) $('photo').addEventListener('click', event => {
+    event.preventDefault();
+    guard(async () => {
+      const file = await mobile.choosePhoto();
+      if (file) await preparePhoto(file);
+    }).finally(syncCapture);
+  });
+  async function preparePhoto(file) {
     prepared = null; capture = null; $('candidates-panel').hidden = true; $('reveal').hidden = true; syncCapture();
-    const file = $('photo').files[0];
     if (!file) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { $('capture-status').textContent = 'Escolha uma imagem JPEG, PNG ou WebP.'; return; }
     if (file.size > 10 * 1024 * 1024) { $('capture-status').textContent = 'A foto passa de 10 MiB.'; return; }
@@ -162,14 +178,14 @@
       $('capture-status').textContent = 'Foto pronta. Toque em Identificar.';
     } catch { $('capture-status').textContent = 'Não foi possível abrir a imagem.'; }
     finally { bitmap?.close(); syncCapture(); }
-  });
+  }
   $('capture-form').addEventListener('submit', event => {
     event.preventDefault();
     guard(async () => {
       syncCapture();
-      $('capture-status').textContent = 'Consultando o iNaturalist…';
+      $('capture-status').textContent = 'Buscando sugestões…';
       try { capture = await api('/api/biodex/captures', { raw: prepared }); }
-      catch (error) { $('capture-status').textContent = 'Não foi possível identificar agora.'; throw error; }
+      catch (error) { $('capture-status').textContent = error.message; await checkProvider(); throw error; }
       $('capture-status').textContent = capture.candidates.length ? '' : 'Nenhuma sugestão. Tente uma foto mais próxima e nítida.';
       renderCandidates();
     }).finally(syncCapture);
@@ -194,7 +210,7 @@
     const choice = document.querySelector('input[name=candidate]:checked');
     if (!choice || !capture) return;
     const result = await api(`/api/biodex/captures/${capture.captureId}/confirm`, { body: { index: Number(choice.value) } });
-    const photoUrl = capture.photoUrl;
+    const photoUrl = android ? previewUrl : capture.photoUrl;
     capture = null; $('candidates-panel').hidden = true;
     const reveal = $('reveal'); reveal.hidden = false;
     reveal.classList.remove('reveal'); void reveal.offsetWidth; reveal.classList.add('reveal');
@@ -263,6 +279,15 @@
 
   // ---------- Início ----------
   guard(async () => {
+    if (android) {
+      const { openMobile } = await import('/src/app/mobile.mjs');
+      mobile = await openMobile();
+      window.addEventListener('biodex-provider', checkProvider);
+      await refresh();
+      await checkProvider();
+      showTab('dex');
+      return;
+    }
     if (sessionId) {
       try { await refresh(); } catch (error) { if (![401, 404].includes(error.status)) throw error; sessionId = null; }
     }

@@ -1,4 +1,3 @@
-import { randomUUID, randomInt } from 'node:crypto';
 import { IdentificationError } from '../identification/service.mjs';
 import { RARITY } from '../../../content/biodex-species.mjs';
 
@@ -95,6 +94,15 @@ export function createBiodex(catalog, { snapshot = [], photos } = {}) {
   ].map(([label, text]) => ({ label, text }));
   const quizXp = quiz => Math.max(2, QUIZ_XP - 2 * (quiz.clues - 1) - 3 * quiz.wrongOptions.length);
 
+  const randomUUID = () => {
+    if (globalThis.crypto.randomUUID) return globalThis.crypto.randomUUID();
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  };
+  const randomInt = limit => Math.floor(Math.random() * limit);
   function pick(list) { return list[randomInt(list.length)]; }
   function shuffle(list) {
     const copy = [...list];
