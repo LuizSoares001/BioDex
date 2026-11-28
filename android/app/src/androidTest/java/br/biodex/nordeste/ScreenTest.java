@@ -201,6 +201,7 @@ public class ScreenTest {
                     }
                     assertTrue("Escolha da origem: "+option,tapped);
                     until(screen,"document.getElementById('capture-status').textContent.includes('Foto pronta')");
+                    assertEquals("true",js(screen,"document.getElementById('identify').disabled && document.getElementById('identify').textContent==='Identificação indisponível'"));
                     assertEquals("true",js(screen,"document.getElementById('photo-preview').src.startsWith('blob:')"));
                 }
                 assertEquals(2,returns.get());

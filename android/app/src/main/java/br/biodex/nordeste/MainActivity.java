@@ -167,7 +167,7 @@ public final class MainActivity extends Activity {
         form.setPadding(dp(20),dp(8),dp(20),dp(4));
         form.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         String status=linked ? "Este perfil já possui um token. " : "";
-        form.addView(label(status+"Abra a página oficial no navegador, copie o token da sua conta e volte aqui. O BioDex verifica o token com o iNaturalist e o guarda neste perfil.",16));
+        form.addView(label(status+"Abra a página oficial e entre na sua conta. Copie o texto que aparece dentro da página com o campo api_token. Volte aqui para validar o vínculo da conta.",16));
         form.addView(button("Abrir página do token",()->browse(Inat.TOKEN_PAGE)));
         EditText input=new EditText(this);
         input.setHint("Cole o JWT ou o JSON da página");

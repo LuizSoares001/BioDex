@@ -46,6 +46,8 @@ final class Inat {
     void savePersonal(String paste) throws Exception {
         if (!personal) throw new UserMessage("Entrada manual disponível no protótipo pessoal.");
         String token = paste.trim();
+        if (token.regionMatches(true,0,"https://",0,8) || token.regionMatches(true,0,"http://",0,7))
+            throw new UserMessage("Você colou o endereço da página. Copie o texto exibido dentro dela, incluindo o campo api_token.");
         long now = System.currentTimeMillis();
         long until = now + 24 * 60 * 60_000L;
         try {
@@ -168,8 +170,13 @@ final class Inat {
     JSONObject health() throws Exception {
         boolean linked = linked();
         if (personal) {
-            String message = linked ? "Token pessoal validado. " : RENEW+" ";
-            message += vision ? "A consulta por foto requer internet." : "Identificação por foto aguarda liberação para o BioDex.";
+            String message;
+            if (vision) {
+                message = linked ? "Token pessoal validado. A consulta por foto requer internet." : RENEW;
+            } else {
+                message = "O reconhecimento por foto está desativado neste APK enquanto a BioDex aguarda autorização do iNaturalist. "
+                    + (linked ? "Token pessoal validado para este perfil." : "Token pessoal opcional para testar o vínculo da conta.");
+            }
             return new JSONObject().put("identification",linked && vision ? "configured" : "not_configured").put("message",message);
         }
         String message = clientId.isEmpty() ? "Este APK aguarda o cadastro iNaturalist da BioDex." :

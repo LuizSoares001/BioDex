@@ -147,7 +147,11 @@
         not_configured: 'Identificação por foto sem configuração. O quiz continua disponível.',
       })[health.identification];
       $('photo-privacy').hidden = health.identification === 'simulated';
-    } catch { $('provider').textContent = 'Não foi possível verificar o servidor.'; }
+    } catch {
+      configured = false;
+      $('provider').textContent = 'Não foi possível verificar o serviço de identificação.';
+    }
+    $('identify').textContent = configured ? 'Identificar' : 'Identificação indisponível';
     syncCapture();
   }
   function syncCapture() { $('identify').disabled = busy || !configured || !prepared; }
@@ -175,7 +179,7 @@
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       previewUrl = URL.createObjectURL(prepared);
       $('photo-preview').src = previewUrl; $('photo-preview').hidden = false; $('drop-text').hidden = true;
-      $('capture-status').textContent = 'Foto pronta. Toque em Identificar.';
+      $('capture-status').textContent = 'Foto pronta para prévia.';
     } catch { $('capture-status').textContent = 'Não foi possível abrir a imagem.'; }
     finally { bitmap?.close(); syncCapture(); }
   }

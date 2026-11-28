@@ -139,6 +139,8 @@ public class DeviceTest {
         assertFalse(manual.linked());
         assertEquals(0,provider.jwtCalls);
         assertThrows(UserMessage.class,()->manual.savePersonal("valor inválido"));
+        assertTrue(assertThrows(UserMessage.class,()->manual.savePersonal(Inat.TOKEN_PAGE))
+            .getMessage().contains("endereço da página"));
         assertThrows(UserMessage.class,()->manual.savePersonal("e30.eyJleHAiOjF9.YQ"));
         manual.savePersonal(token);
         vault.write(vault.read().put("until",1));
