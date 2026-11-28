@@ -1,0 +1,15 @@
+BioDex 0.1.4 pessoal — Como registrar o token do iNaturalist
+
+Você vai precisar de internet e de uma conta no iNaturalist.
+
+1. Abra o BioDex e entre no seu perfil local. No primeiro acesso, toque em “Criar perfil”.
+
+2. Toque em “Perfil”, escolha “Token pessoal iNaturalist” e toque em “Abrir página do token”.
+
+3. No navegador, entre na sua conta do iNaturalist, se solicitado. No conteúdo da página, selecione e copie o bloco inteiro que começa com { e contém “api_token”. O endereço que aparece na barra do navegador serve apenas para abrir a página.
+
+4. Volte ao BioDex, cole o texto no campo e toque em “Validar e salvar”. Aguarde a mensagem “Token confirmado pelo iNaturalist e salvo neste perfil.”
+
+5. Para testar, abra “Registrar”, escolha ou tire uma foto e toque em “Identificar”.
+
+Quando o token expirar, repita os passos 2 a 4 no mesmo perfil. Seu progresso fica salvo. O token é pessoal: cole-o somente no BioDex e evite compartilhá-lo em mensagens ou capturas de tela.
