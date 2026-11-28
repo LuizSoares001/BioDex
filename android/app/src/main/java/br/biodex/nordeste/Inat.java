@@ -137,13 +137,14 @@ final class Inat {
         }
     }
     JSONObject identify(byte[] jpeg) throws Exception {
-        if (!vision) throw new UserMessage("Uso do reconhecimento visual pela BioDex aguarda autorização.");
+        if (!personal && !vision) throw new UserMessage("Uso do reconhecimento visual pela BioDex aguarda autorização.");
         JSONObject data = vault.read();
         if (personal) {
             if (!data.has("personalJwt") || data.optLong("until") <= System.currentTimeMillis())
                 throw new UserMessage(RENEW);
             try { return remote.suggest(data.getString("personalJwt"),jpeg); }
             catch (Remote.Status e) {
+                if (e.status == 403) throw new UserMessage("O iNaturalist recusou o acesso à identificação por foto (403).");
                 if (e.status != 401) throw e;
                 vault.clear();
                 throw new UserMessage("O iNaturalist recusou o token salvo. "+RENEW);
@@ -170,14 +171,8 @@ final class Inat {
     JSONObject health() throws Exception {
         boolean linked = linked();
         if (personal) {
-            String message;
-            if (vision) {
-                message = linked ? "Token pessoal validado. A consulta por foto requer internet." : RENEW;
-            } else {
-                message = "O reconhecimento por foto está desativado neste APK enquanto a BioDex aguarda autorização do iNaturalist. "
-                    + (linked ? "Token pessoal validado para este perfil." : "Token pessoal opcional para testar o vínculo da conta.");
-            }
-            return new JSONObject().put("identification",linked && vision ? "configured" : "not_configured").put("message",message);
+            String message = linked ? "Token pessoal validado. Escolha uma foto e toque em Identificar para consultar o iNaturalist." : RENEW;
+            return new JSONObject().put("identification",linked ? "configured" : "not_configured").put("message",message);
         }
         String message = clientId.isEmpty() ? "Este APK aguarda o cadastro iNaturalist da BioDex." :
             !vision ? (linked ? "Conta conectada. " : "")+"O reconhecimento visual aguarda autorização para uso pela BioDex." :

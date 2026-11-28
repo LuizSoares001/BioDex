@@ -205,6 +205,20 @@ public class ScreenTest {
                     assertEquals("true",js(screen,"document.getElementById('photo-preview').src.startsWith('blob:')"));
                 }
                 assertEquals(2,returns.get());
+                // Reproduzir um perfil cujo token já estava salvo na versão anterior.
+                if (js(screen,"document.getElementById('provider').textContent").contains("Token pessoal")) {
+                    try (Profiles db=new Profiles(ctx)) {
+                        String owner=db.authenticate(name,QA_PASSWORD.toCharArray(),false);
+                        Vault testVault=new Vault(db,owner);
+                        try {
+                            testVault.write(new org.json.JSONObject().put("personalJwt","credencial-sintetica")
+                                .put("until",System.currentTimeMillis()+60000));
+                            js(screen,"window.dispatchEvent(new Event('biodex-provider'))");
+                            until(screen,"document.getElementById('identify').disabled===false");
+                            assertEquals("\"Identificar\"",js(screen,"document.getElementById('identify').textContent"));
+                        } finally { testVault.clear(); }
+                    }
+                }
             }
         } finally {
             runner.removeMonitor(monitor);

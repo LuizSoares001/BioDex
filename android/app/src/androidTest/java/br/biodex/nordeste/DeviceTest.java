@@ -37,10 +37,23 @@ public class DeviceTest {
     static final class FakeProvider extends Remote {
         int jwtCalls,photoCalls;
         boolean rejectJwt,offline,invalidAuth;
+        int photoStatus;
+        byte[] lastMultipart;
+        String photoJwt;
         String tokenForm;
         String personalSent;
         @Override JSONObject json(String url,String auth,String type,byte[] body) throws Exception {
             if (offline) throw new UserMessage("Falha de conexão.");
+            if (Remote.SUGGEST.equals(url)) {
+                ++photoCalls;
+                assertTrue(type.startsWith("multipart/form-data; boundary="));
+                lastMultipart=body;
+                photoJwt=auth;
+                if (rejectJwt) { rejectJwt=false; throw new Status(401); }
+                if (photoStatus!=0) throw new Status(photoStatus);
+                return new JSONObject().put("results",new JSONArray().put(new JSONObject().put("score",82)
+                    .put("taxon",new JSONObject().put("id",123).put("name","Cereus jamacaru"))));
+            }
             if (Inat.ME.equals(url)) {
                 if (invalidAuth) throw new Status(401);
                 personalSent=auth;
@@ -55,11 +68,6 @@ public class DeviceTest {
             assertEquals("oauth-sintetico",auth);
             if (invalidAuth) throw new Status(401);
             return new JSONObject().put("api_token","jwt-sintetico-"+(++jwtCalls));
-        }
-        @Override JSONObject suggest(String jwt,byte[] jpeg) throws Exception {
-            ++photoCalls;
-            if (rejectJwt) { rejectJwt=false; throw new Status(401); }
-            return new JSONObject().put("candidates",new JSONArray());
         }
     }
     private Uri callback(Uri request) {
@@ -121,8 +129,24 @@ public class DeviceTest {
         assertTrue(manual.linked());
         assertFalse(new Inat(new Vault(profiles,bob),provider,"",true,true).linked());
         assertFalse(new String(profiles.secret(alice),StandardCharsets.ISO_8859_1).contains(token));
-        assertThrows(UserMessage.class,()->manual.identify(new byte[0]));
+        assertEquals("configured",manual.health().getString("identification"));
         assertEquals(0,provider.photoCalls);
+        byte[] sample={(byte)0xff,(byte)0xd8,73,(byte)0xff,(byte)0xd9};
+        JSONArray candidates=manual.identify(sample).getJSONArray("candidates");
+        assertEquals("Cereus jamacaru",candidates.getJSONObject(0).getString("scientificName"));
+        String multipart=new String(provider.lastMultipart,StandardCharsets.ISO_8859_1);
+        assertTrue(multipart.contains("name=\"source\"\r\n\r\nvisual"));
+        assertTrue(multipart.contains("name=\"image\""));
+        assertTrue(multipart.contains(new String(sample,StandardCharsets.ISO_8859_1)));
+        assertEquals(token,provider.photoJwt);
+        for (int status : new int[]{403,429}) {
+            provider.photoStatus=status;
+            int calls=provider.photoCalls;
+            assertThrows(UserMessage.class,()->manual.identify(sample));
+            assertEquals(calls+1,provider.photoCalls);
+            assertTrue(manual.linked());
+        }
+        provider.photoStatus=0;
         String next=token+"2";
         provider.offline=true;
         assertThrows(UserMessage.class,()->manual.savePersonal(next));
@@ -132,10 +156,10 @@ public class DeviceTest {
         provider.invalidAuth=false;
         manual.savePersonal(next);
         assertEquals(next,vault.read().getString("personalJwt"));
-        Inat approved=new Inat(vault,provider,"",true,true);
-        approved.identify(new byte[0]);
+        manual.identify(sample);
+        assertEquals(next,provider.photoJwt);
         provider.rejectJwt=true;
-        assertThrows(UserMessage.class,()->approved.identify(new byte[0]));
+        assertThrows(UserMessage.class,()->manual.identify(sample));
         assertFalse(manual.linked());
         assertEquals(0,provider.jwtCalls);
         assertThrows(UserMessage.class,()->manual.savePersonal("valor inválido"));
@@ -145,7 +169,7 @@ public class DeviceTest {
         manual.savePersonal(token);
         vault.write(vault.read().put("until",1));
         assertFalse(manual.linked());
-        assertThrows(UserMessage.class,()->approved.identify(new byte[0]));
+        assertThrows(UserMessage.class,()->manual.identify(sample));
         manual.disconnect();
         assertNull(profiles.secret(alice));
     }
