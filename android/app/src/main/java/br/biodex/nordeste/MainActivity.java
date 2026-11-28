@@ -35,7 +35,8 @@ public final class MainActivity extends Activity {
         profiles=new Profiles(getApplicationContext());
         picker=new PhotoPicker(this);
         receive(getIntent());
-        login();
+        if (BuildConfig.PERSONAL_TOKEN && callback==null) startPersonal();
+        else login();
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -80,6 +81,25 @@ public final class MainActivity extends Activity {
     private void root() {
         page=column(); page.setFitsSystemWindows(true); page.setBackgroundColor(Color.rgb(239,243,237)); setContentView(page);
     }
+    private SharedPreferences launchPrefs() { return getSharedPreferences("entrada", MODE_PRIVATE); }
+    private void startPersonal() {
+        root();
+        page.addView(label("Abrindo BioDex…",20));
+        worker.execute(()->{
+            try {
+                String owner=launchPrefs().getString("perfil",null);
+                String name=profiles.profileName(owner);
+                if (name!=null) openOnScreen(owner,name);
+                else if (!profiles.hasProfiles()) openOnScreen(profiles.deviceProfile(),"");
+                else runOnUiThread(()->{if (!isDestroyed() && !isFinishing()) login();});
+            } catch (RuntimeException e) {
+                runOnUiThread(()->{if (!isDestroyed() && !isFinishing()) {login(); message(explanation(e));}});
+            }
+        });
+    }
+    private void openOnScreen(String owner,String name) {
+        runOnUiThread(()->{if (!isDestroyed() && !isFinishing() && current==null) open(owner,name);});
+    }
     private void login() {
         root();
         ScrollView scroll=new ScrollView(this); page.addView(scroll);
@@ -94,6 +114,15 @@ public final class MainActivity extends Activity {
         fields.addView(name); fields.addView(password);
         Button enter=button("Entrar",()->{}), create=button("Criar perfil",()->{});
         fields.addView(enter); fields.addView(create);
+        if (BuildConfig.PERSONAL_TOKEN && callback==null) {
+            fields.addView(label("Entre uma vez para retomar sua coleção. Você também pode jogar em um perfil separado neste aparelho.",16));
+            fields.addView(button("Jogar sem login",()->{
+                worker.execute(()->{
+                    try { openOnScreen(profiles.deviceProfile(),""); }
+                    catch (RuntimeException e) { runOnUiThread(()->message(explanation(e))); }
+                });
+            }));
+        }
         loginStatus=label(callback==null ? "" : "Entre no perfil que iniciou a conexão com o iNaturalist.",16);
         fields.addView(loginStatus);
         fields.addView(label("O progresso e as fotos ficam neste aparelho. Desinstalar o BioDex ou perder o aparelho pode apagar sua coleção definitivamente. Guarde sua senha local.",15));
@@ -106,7 +135,7 @@ public final class MainActivity extends Activity {
             worker.execute(()->{
                 try {
                     String owner=profiles.authenticate(username,secret,v==create);
-                    runOnUiThread(()->{if (!isDestroyed() && !isFinishing()) open(owner,username);});
+                    openOnScreen(owner,username);
                 } catch(Exception e) {
                     runOnUiThread(()->{enter.setEnabled(true); create.setEnabled(true); loginStatus.setText(explanation(e));});
                 }
@@ -115,6 +144,8 @@ public final class MainActivity extends Activity {
         enter.setOnClickListener(submit); create.setOnClickListener(submit);
     }
     private void open(String owner,String name) {
+        if (BuildConfig.PERSONAL_TOKEN) launchPrefs().edit().putString("perfil",owner).apply();
+        if (name.isEmpty()) name="Neste aparelho";
         root();
         WebView web=new WebView(this);
         Session session=new Session(owner,name,web);
@@ -129,7 +160,7 @@ public final class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(false);
         web.setWebViewClient(new LocalPage(this,profiles,owner));
         web.addJavascriptInterface(session,"BioDexAndroid");
-        web.loadUrl(LocalPage.ORIGIN+"/index.html");
+        web.loadUrl(LocalPage.ORIGIN+"/index.html"+(BuildConfig.PERSONAL_TOKEN ? "#quiz" : ""));
         consumeCallback(session);
     }
     private void account(Session s) {
@@ -167,7 +198,7 @@ public final class MainActivity extends Activity {
         form.setPadding(dp(20),dp(8),dp(20),dp(4));
         form.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         String status=linked ? "Este perfil já possui um token. " : "";
-        form.addView(label(status+"Abra a página oficial e entre na sua conta. Copie o texto que aparece dentro da página com o campo api_token. Volte aqui para validar o vínculo da conta.",16));
+        form.addView(label(status+"Entre na sua conta na página oficial do iNaturalist. Se precisar criar uma conta, faça o cadastro no site. Copie o texto da página do token com o campo api_token e cole aqui.",16));
         form.addView(button("Abrir página do token",()->browse(Inat.TOKEN_PAGE)));
         EditText input=new EditText(this);
         input.setHint("Cole o JWT ou o JSON da página");
@@ -194,6 +225,7 @@ public final class MainActivity extends Activity {
         catch(ActivityNotFoundException e) { message("Instale ou habilite um navegador para abrir o iNaturalist."); return false; }
     }
     private void logout() {
+        launchPrefs().edit().remove("perfil").apply();
         closeSession();
         callback=null; inBrowser=false;
         login();

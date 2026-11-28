@@ -57,6 +57,32 @@ final class Profiles extends SQLiteOpenHelper {
         finally { spec.clearPassword(); }
     }
 
+    String profileName(String owner) {
+        if (owner == null) return null;
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT name FROM profiles WHERE id=?", new String[]{owner})) {
+            return c.moveToFirst() ? c.getString(0) : null;
+        }
+    }
+
+    boolean hasProfiles() {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT 1 FROM profiles LIMIT 1", null)) {
+            return c.moveToFirst();
+        }
+    }
+
+    // Nome vazio é reservado pelo formulário. Este perfil só pode ser aberto no próprio aparelho.
+    String deviceProfile() {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try (Cursor c = db.rawQuery("SELECT id FROM profiles WHERE name=''", null)) {
+            if (c.moveToFirst()) return c.getString(0);
+            String owner = UUID.randomUUID().toString();
+            db.execSQL("INSERT INTO profiles(id,name,salt,hash,iterations) VALUES(?,'',X'',X'',0)", new Object[]{owner});
+            db.setTransactionSuccessful();
+            return owner;
+        } finally { db.endTransaction(); }
+    }
+
     JSONObject load(String owner) throws Exception {
         try (Cursor c = getReadableDatabase().rawQuery("SELECT state,revision FROM profiles WHERE id=?", new String[]{owner})) {
             if (!c.moveToFirst()) throw new UserMessage("Entre novamente no perfil.");

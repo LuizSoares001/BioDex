@@ -71,7 +71,8 @@ class Remote {
         for (int i=0; i<Math.min(5,results.length()); i++) {
             JSONObject item = results.getJSONObject(i), taxon = item.getJSONObject("taxon");
             candidates.put(new JSONObject().put("externalId",taxon.getString("id")).put("scientificName",taxon.getString("name"))
-                    .put("commonName",taxon.opt("preferred_common_name")).put("rank",taxon.opt("rank")).put("score",item.getDouble("score")));
+                    .put("commonName",taxon.opt("preferred_common_name")).put("rank",taxon.opt("rank"))
+                    .put("iconicTaxon",taxon.opt("iconic_taxon_name")).put("score",item.getDouble("score")));
         }
         return new JSONObject().put("source","inaturalist").put("candidates",candidates);
     }

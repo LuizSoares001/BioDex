@@ -97,17 +97,24 @@
   <!-- Quiz -->
   <section id="panel-quiz" role="tabpanel" aria-labelledby="tab-quiz" class="quiz" hidden>
     <div class="card-panel quiz-card">
-      <div class="quiz-top"><span class="eyebrow" id="quiz-meta">QUEM É ESTA ESPÉCIE?</span><span class="rarity" id="quiz-rarity"></span></div>
-      <div class="quiz-stage"><div id="quiz-art"></div><span id="quiz-number"></span></div>
-      <ol id="quiz-clues" class="clues"></ol>
-      <div id="quiz-options" class="options"></div>
-      <div class="actions"><button id="quiz-clue" class="secondary">Mais uma pista</button><button id="quiz-skip" class="secondary">Pular</button><span id="quiz-xp" class="note"></span></div>
+      <div class="round-picker">
+        <label for="quiz-species">Escolher a espécie da rodada</label>
+        <select id="quiz-species"><option value="">Selecione um animal ou planta</option></select>
+        <button id="quiz-start" type="button" class="secondary">Jogar com esta espécie</button>
+      </div>
+      <div id="quiz-round" hidden>
+        <div class="quiz-top"><span class="eyebrow" id="quiz-meta">QUEM É ESTA ESPÉCIE?</span><span class="rarity" id="quiz-rarity"></span></div>
+        <div class="quiz-stage"><div id="quiz-art"></div><span id="quiz-number"></span></div>
+        <ol id="quiz-clues" class="clues"></ol>
+        <div id="quiz-options" class="options"></div>
+      </div>
+      <div class="actions"><button id="quiz-clue" class="secondary" hidden>Mais uma pista</button><button id="quiz-skip" class="secondary">Sortear espécie</button><span id="quiz-xp" class="note"></span></div>
       <div id="quiz-result" hidden></div>
     </div>
     <aside class="card-panel">
       <span class="eyebrow">COMO FUNCIONA</span>
       <h2>Descubra antes de encontrar</h2>
-      <p>O quiz escolhe uma espécie que você ainda não conhece. Leia as pistas e escolha o nome. Acertando, ela aparece com o nome na BioDex, junto com a dica de onde encontrá-la.</p>
+      <p>Sorteie uma espécie que você ainda não descobriu ou escolha uma para a rodada. Leia as pistas e toque no nome. O primeiro acerto revela onde encontrá-la. Repetir uma descoberta serve para praticar.</p>
       <p>Para registrar de verdade, ainda é preciso fotografar.</p>
       <p class="note">Menos pistas e menos erros valem mais XP.</p>
     </aside>

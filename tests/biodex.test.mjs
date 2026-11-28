@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { biodexSpecies } from '../content/biodex-species.mjs';
-import { createMatcher, normalizeName } from '../src/modules/collection/biodex.mjs';
+import { createBiodex, createMatcher, normalizeName } from '../src/modules/collection/biodex.mjs';
+import { describeCandidate } from '../src/modules/identification/description.mjs';
 import { createServer } from '../src/server/server.mjs';
 
 test('catálogo BioDex: 104 espécies completas, lendárias com instituição e pistas sem o próprio nome', () => {
@@ -31,6 +32,38 @@ test('correspondência: nome aceito, sinônimo, gênero e GBIF; família não co
   assert.equal(match({ scientificName: 'Algo inexistente', rank: 'species', taxonomy: { state: 'matched', acceptedName: 'Bursera leptophloeos Mart.' } })?.name, 'Umburana-de-cambão');
   assert.equal(match({ scientificName: 'Tyrannidae', rank: 'family' }), null);
   assert.equal(match({ scientificName: 'Testus ficticius', rank: 'species' }), null);
+  assert.equal(match({ scientificName: 'Callinectes sapidus', rank: 'species' }), null);
+  assert.equal(match({ scientificName: 'Leptodactylus labyrinthicus', rank: 'species' }), null);
+  assert.equal(match({ scientificName: 'Scinax', rank: 'genus' }), null);
+  assert.equal(match({ scientificName: 'Sphagnum', rank: 'genus' })?.name, 'Esfagno');
+});
+
+test('descrição externa usa apenas a linhagem de uma correspondência exata', () => {
+  const taxonomy = { state: 'matched', classification: [{ rank: 'CLASS', name: 'Mammalia' }, { rank: 'FAMILY', name: 'Felidae' }] };
+  const candidate = { rank: 'genus', scientificName: 'Felis', taxonomy };
+  assert.match(describeCandidate(candidate), /Gênero.*Mamíferos.*família Felidae.*leite/);
+  taxonomy.state = 'ambiguous';
+  assert.doesNotMatch(describeCandidate(candidate), /Mamíferos|Felidae|leite/);
+});
+
+test('retoma rodada 0.1.4 e substitui somente uma rodada cujo gabarito sumiu', () => {
+  const initial = createBiodex(biodexSpecies);
+  const { sessionId } = initial.start();
+  const target = biodexSpecies[0];
+  initial.quiz(sessionId, { speciesId: target.id });
+  const snapshot = initial.snapshot();
+  const state = snapshot[0][1];
+  delete state.quiz.featureFirst;
+  state.xp = 33;
+  state.quiz.clues = 2;
+  const restored = createBiodex(biodexSpecies, { snapshot }).quiz(sessionId);
+  assert.deepEqual(restored.clues.map(c => c.text), [target.habitat, target.diet]);
+  state.quiz.options[state.quiz.options.indexOf(target.name)] = 'Opção antiga';
+  const fixed = createBiodex(biodexSpecies, { snapshot });
+  const next = fixed.quiz(sessionId);
+  assert.notEqual(next.id, restored.id);
+  assert.ok(next.options.includes(biodexSpecies.find(s => s.dexNumber === next.dexNumber).name));
+  assert.equal(fixed.dex(sessionId).xp, 33);
 });
 
 async function startServer(t, candidates) {

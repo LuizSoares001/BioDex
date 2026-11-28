@@ -19,6 +19,11 @@ import java.util.concurrent.*;
 @RunWith(AndroidJUnit4.class)
 public class ScreenTest {
     private static final String QA_PASSWORD="senha-sintetica";
+    private ActivityScenario<MainActivity> launch() {
+        ActivityScenario<MainActivity> screen=ActivityScenario.launch(MainActivity.class);
+        screen.onActivity(app->app.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+        return screen;
+    }
     private static List<View> views(View root) {
         List<View> result=new ArrayList<>(); result.add(root);
         if(root instanceof ViewGroup) {
@@ -27,7 +32,24 @@ public class ScreenTest {
         }
         return result;
     }
-    private void enter(ActivityScenario<MainActivity> screen,String name,boolean create) {
+    private void enter(ActivityScenario<MainActivity> screen,String name,boolean create) throws Exception {
+        String[] account={null};
+        boolean[] ready={false};
+        long end=SystemClock.elapsedRealtime()+10000;
+        while (!ready[0] && account[0]==null && SystemClock.elapsedRealtime()<end) {
+            screen.onActivity(app->{
+                for (View v:views(app.getWindow().getDecorView())) {
+                    if (v instanceof EditText) ready[0]=true;
+                    if (v instanceof Button && ((Button)v).getText().toString().startsWith("Perfil · "))
+                        account[0]=((Button)v).getText().toString();
+                }
+            });
+            if (!ready[0] && account[0]==null) SystemClock.sleep(100);
+        }
+        if (account[0]!=null) {
+            tapNative(account[0]);
+            tapNative("Sair do perfil");
+        }
         screen.onActivity(app->{
             Button submit=null;
             for(View v:views(app.getWindow().getDecorView())) {
@@ -63,6 +85,27 @@ public class ScreenTest {
         String pkg=runner.getTargetContext().getPackageName();
         long end=SystemClock.elapsedRealtime()+5000;
         while (SystemClock.elapsedRealtime()<end) {
+            if (android.os.Build.VERSION.SDK_INT>=29) {
+                boolean[] tapped={false};
+                runner.runOnMainSync(()->{
+                    // Somente janelas do processo instrumentado, inclusive a lista do AlertDialog.
+                    List<View> roots=android.view.inspector.WindowInspector.getGlobalWindowViews();
+                    for (int i=roots.size()-1;i>=0;i--) for (View v:views(roots.get(i))) {
+                        if (!v.isShown()) continue;
+                        if (v instanceof Button && label.equalsIgnoreCase(((Button)v).getText().toString())) {
+                            tapped[0]=v.performClick(); return;
+                        }
+                        if (v instanceof ListView) {
+                            ListView list=(ListView)v;
+                            for (int j=0;j<list.getCount();j++) if (label.equals(list.getItemAtPosition(j))) {
+                                tapped[0]=list.performItemClick(list.getChildAt(j-list.getFirstVisiblePosition()),j,list.getItemIdAtPosition(j));
+                                return;
+                            }
+                        }
+                    }
+                });
+                if (tapped[0]) { runner.waitForIdleSync(); return; }
+            }
             android.view.accessibility.AccessibilityNodeInfo root=runner.getUiAutomation().getRootInActiveWindow();
             if (root!=null && pkg.contentEquals(String.valueOf(root.getPackageName()))) {
                 for (android.view.accessibility.AccessibilityNodeInfo item:root.findAccessibilityNodeInfosByText(label)) {
@@ -87,7 +130,7 @@ public class ScreenTest {
                 return new android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED,null);
             }
         };
-        try(ActivityScenario<MainActivity> screen=ActivityScenario.launch(MainActivity.class)) {
+        try(ActivityScenario<MainActivity> screen=launch()) {
             enter(screen,name,true);
             until(screen,"document.querySelectorAll('.dex-row').length===104");
             // O mesmo pacote de testes também pode ser executado sobre a variante OAuth.
@@ -109,10 +152,11 @@ public class ScreenTest {
         String name="Tela-"+(phase.isEmpty() ? UUID.randomUUID() : UUID.fromString(args.getString("fixture")));
         Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
         try {
-            if (!phase.equals("verify")) try(ActivityScenario<MainActivity> screen=ActivityScenario.launch(MainActivity.class)) {
+            if (!phase.equals("verify")) try(ActivityScenario<MainActivity> screen=launch()) {
                 enter(screen,name,true);
                 until(screen,"document.querySelectorAll('.dex-row').length===104");
                 js(screen,"document.getElementById('tab-quiz').click()");
+                js(screen,"document.getElementById('quiz-skip').click()");
                 until(screen,"document.querySelectorAll('#quiz-options button').length===4");
                 for(int i=0;i<4;i++) {
                     js(screen,"document.querySelector('#quiz-options button')?.click()");
@@ -121,8 +165,8 @@ public class ScreenTest {
                 }
                 until(screen,"+document.getElementById('count-seen').textContent===1");
             }
-            try(ActivityScenario<MainActivity> reopened=ActivityScenario.launch(MainActivity.class)) {
-                enter(reopened,name,false);
+            try(ActivityScenario<MainActivity> reopened=launch()) {
+                if (!BuildConfig.PERSONAL_TOKEN || phase.equals("verify")) enter(reopened,name,false);
                 until(reopened,"document.querySelectorAll('.dex-row').length===104 && +document.getElementById('count-seen').textContent===1");
                 assertEquals("true",js(reopened,"parseInt(document.getElementById('xp').textContent)>0"));
             }
@@ -130,6 +174,81 @@ public class ScreenTest {
             if (!phase.equals("seed")) try(Profiles db=new Profiles(ctx)) {
                 db.delete(db.authenticate(name,QA_PASSWORD.toCharArray(),false));
             }
+        }
+    }
+
+    @Test public void quizSelectsAnimalAndResumesWithoutLoginOrToken() throws Exception {
+        org.junit.Assume.assumeTrue(BuildConfig.PERSONAL_TOKEN);
+        Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name="Escolha-"+UUID.randomUUID();
+        try {
+            try(ActivityScenario<MainActivity> screen=launch()) {
+                enter(screen,name,true);
+                until(screen,"location.hash==='#quiz' && document.querySelectorAll('#quiz-species optgroup option').length===104 && document.getElementById('quiz-round').hidden");
+                js(screen,"document.getElementById('quiz-species').value='tamandua-tetradactyla';document.getElementById('quiz-start').click()");
+                until(screen,"document.getElementById('quiz-clues').textContent.includes('colete') && [...document.querySelectorAll('#quiz-options button')].some(b=>b.textContent==='Tamanduá-mirim')");
+                js(screen,"document.getElementById('quiz-clue').click()");
+                until(screen,"document.querySelectorAll('#quiz-clues li').length===2");
+            }
+            try(ActivityScenario<MainActivity> screen=launch()) {
+                until(screen,"document.querySelectorAll('#quiz-clues li').length===2 && location.hash==='#quiz'");
+                js(screen,"[...document.querySelectorAll('#quiz-options button')].find(b=>b.textContent==='Tamanduá-mirim').click()");
+                until(screen,"+document.getElementById('count-seen').textContent===1");
+                js(screen,"document.getElementById('quiz-skip').click()");
+                until(screen,"document.querySelectorAll('#quiz-options button').length===4 && !document.getElementById('quiz-clues').textContent.includes('colete')");
+                js(screen,"document.getElementById('tab-dex').click();document.querySelectorAll('.dex-row')[0].click();document.querySelector('#viewer-detail button').click()");
+                until(screen,"document.getElementById('quiz-number').textContent==='Nº 001' && document.getElementById('quiz-clues').textContent.includes('andada')");
+            }
+        } finally {
+            try(Profiles db=new Profiles(ctx)) { db.delete(db.authenticate(name,QA_PASSWORD.toCharArray(),false)); }
+        }
+    }
+
+    @Test public void freshPersonalInstallPlaysOfflineAndRemembersDeviceProfile() throws Exception {
+        Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        org.junit.Assume.assumeTrue(ctx.getPackageName().endsWith(".qa"));
+        try (Profiles db=new Profiles(ctx)) {
+            db.delete(db.deviceProfile());
+            assertFalse(db.hasProfiles());
+            try(ActivityScenario<MainActivity> screen=launch()) {
+                until(screen,"location.hash==='#quiz' && document.querySelectorAll('#quiz-species optgroup option').length===104 && document.getElementById('quiz-round').hidden");
+                js(screen,"document.getElementById('quiz-species').value='pitangus-sulphuratus';document.getElementById('quiz-start').click()");
+                until(screen,"document.getElementById('quiz-clues').textContent.includes('peito amarelo')");
+                js(screen,"[...document.querySelectorAll('#quiz-options button')].find(b=>b.textContent==='Bem-te-vi').click()");
+                until(screen,"+document.getElementById('count-seen').textContent===1");
+            }
+            try(ActivityScenario<MainActivity> screen=launch()) {
+                until(screen,"location.hash==='#quiz' && +document.getElementById('count-seen').textContent===1");
+                assertTrue(js(screen,"document.getElementById('xp').textContent").contains("10 XP"));
+                assertTrue(js(screen,"document.getElementById('provider').textContent").contains("Token pessoal"));
+            } finally { db.delete(db.deviceProfile()); }
+        }
+    }
+
+    @Test public void restoresLegacyCollectionRoundAndTokenAfterFirstLogin() throws Exception {
+        Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        org.junit.Assume.assumeTrue(ctx.getPackageName().endsWith(".qa"));
+        String name="Anterior-"+UUID.randomUUID();
+        try (Profiles db=new Profiles(ctx)) {
+            String owner=db.authenticate(name,QA_PASSWORD.toCharArray(),true);
+            String photoId=UUID.randomUUID().toString();
+            Vault vault=new Vault(db,owner);
+            try {
+                org.json.JSONArray state=new org.json.JSONArray("[['sessao',{'xp':42,'entries':[['pitangus-sulphuratus',{'photoId':'"+photoId+"','registeredAt':'2026-11-27'}]],'seen':[],'extras':[],'captures':[],'quiz':{'id':'antiga','speciesId':'ucides-cordatus','options':['Aratu','Siri','Sururu','Caranguejo-uçá'],'wrongOptions':['Aratu'],'clues':2}}]]");
+                db.save(owner,new org.json.JSONObject().put("state",state).put("revision",0)
+                    .put("photo",new org.json.JSONObject().put("id",photoId).put("jpeg","AQID")));
+                vault.write(new org.json.JSONObject().put("personalJwt","sintetico").put("until",System.currentTimeMillis()+600000));
+                ctx.getSharedPreferences("entrada",Context.MODE_PRIVATE).edit().clear().commit();
+                try(ActivityScenario<MainActivity> screen=launch()) {
+                    enter(screen,name,false);
+                    until(screen,"location.hash==='#quiz' && document.querySelectorAll('#quiz-options button').length===3 && document.querySelectorAll('#quiz-clues li').length===2");
+                    assertTrue(js(screen,"document.getElementById('quiz-clues').textContent").contains("Onde vive"));
+                }
+                try(ActivityScenario<MainActivity> screen=launch()) {
+                    until(screen,"document.getElementById('provider').textContent.includes('Token pessoal validado') && document.getElementById('xp').textContent.startsWith('42 XP') && +document.getElementById('count-registered').textContent===1");
+                    assertArrayEquals(new byte[]{1,2,3},db.photo(owner,photoId));
+                }
+            } finally { vault.clear(); db.delete(owner); }
         }
     }
 
@@ -183,23 +302,13 @@ public class ScreenTest {
                 assertTrue(image.compress(android.graphics.Bitmap.CompressFormat.JPEG,80,out));
             } finally { image.recycle(); }
             runner.addMonitor(monitor);
-            try(ActivityScenario<MainActivity> screen=ActivityScenario.launch(MainActivity.class)) {
+            try(ActivityScenario<MainActivity> screen=launch()) {
                 enter(screen,name,true);
                 until(screen,"document.querySelectorAll('.dex-row').length===104");
                 js(screen,"document.getElementById('tab-register').click()");
                 for (String option:new String[]{"Tirar foto","Abrir galeria"}) {
                     js(screen,"document.getElementById('capture-status').textContent='';document.getElementById('photo').click()");
-                    boolean tapped=false;
-                    for(int i=0;i<30 && !tapped;i++) {
-                        android.view.accessibility.AccessibilityNodeInfo root=runner.getUiAutomation().getRootInActiveWindow();
-                        if(root!=null && ctx.getPackageName().contentEquals(String.valueOf(root.getPackageName())))
-                            for(android.view.accessibility.AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText(option)) {
-                                while(node!=null && !node.isClickable()) node=node.getParent();
-                                if(node!=null) tapped=node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
-                            }
-                        if (!tapped) SystemClock.sleep(150);
-                    }
-                    assertTrue("Escolha da origem: "+option,tapped);
+                    tapNative(option);
                     until(screen,"document.getElementById('capture-status').textContent.includes('Foto pronta')");
                     assertEquals("true",js(screen,"document.getElementById('identify').disabled && document.getElementById('identify').textContent==='Identificação indisponível'"));
                     assertEquals("true",js(screen,"document.getElementById('photo-preview').src.startsWith('blob:')"));
@@ -216,6 +325,17 @@ public class ScreenTest {
                             js(screen,"window.dispatchEvent(new Event('biodex-provider'))");
                             until(screen,"document.getElementById('identify').disabled===false");
                             assertEquals("\"Identificar\"",js(screen,"document.getElementById('identify').textContent"));
+                            // Fornece apenas respostas sintéticas, antes de qualquer envio da imagem.
+                            assertEquals("true",js(screen,"var bridge=window.BioDexAndroid; var fixtureBridge={call(id,action,args){"+
+                                "if(action==='identify') return window.bioDexReply(id,true,{source:'teste',candidates:["+
+                                "{scientificName:'Pitangus sulphuratus',rank:'species',score:90},"+
+                                "{scientificName:'Felis',rank:'genus',iconicTaxon:'Mammalia',score:40}]});"+
+                                "if(action==='match') return window.bioDexReply(id,false,'indisponível');bridge.call(id,action,args)}};"+
+                                "window.BioDexAndroid=fixtureBridge;window.BioDexAndroid===fixtureBridge"));
+                            js(screen,"document.getElementById('identify').click()");
+                            until(screen,"document.querySelectorAll('.candidate-description').length===2");
+                            assertEquals("true",js(screen,"document.querySelector('.candidate').textContent.includes('Habitat da ficha') && document.querySelector('.candidate').textContent.includes('NA BIODEX')"));
+                            assertEquals("true",js(screen,"document.querySelectorAll('.candidate')[1].textContent.includes('Gênero · Mamíferos') && document.querySelectorAll('.candidate')[1].textContent.includes('FORA DA BIODEX')"));
                         } finally { testVault.clear(); }
                     }
                 }

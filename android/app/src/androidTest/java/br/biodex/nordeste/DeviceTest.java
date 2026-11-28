@@ -204,7 +204,7 @@ public class DeviceTest {
             android.media.ExifInterface exif=new android.media.ExifInterface(file);
             exif.setAttribute(android.media.ExifInterface.TAG_ARTIST,"MARCADOR_SINTETICO_BIODEX");
             exif.saveAttributes();
-            Uri uri=androidx.core.content.FileProvider.getUriForFile(context,"br.biodex.nordeste.camera",file);
+            Uri uri=androidx.core.content.FileProvider.getUriForFile(context,context.getPackageName()+".camera",file);
             byte[] result=Base64.decode(PhotoPicker.read(context,uri),Base64.DEFAULT);
             android.graphics.Bitmap clean=android.graphics.BitmapFactory.decodeByteArray(result,0,result.length);
             assertEquals(1600,clean.getWidth());

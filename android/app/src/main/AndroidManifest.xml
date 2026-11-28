@@ -14,7 +14,7 @@
                 <data android:scheme="br.biodex.nordeste" android:host="oauth" android:path="/callback"/>
             </intent-filter>
         </activity>
-        <provider android:name="androidx.core.content.FileProvider" android:authorities="br.biodex.nordeste.camera"
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.camera"
             android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/camera"/>
         </provider>

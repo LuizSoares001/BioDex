@@ -12,14 +12,15 @@ android {
         applicationId 'br.biodex.nordeste'
         minSdk 28
         targetSdk 35
-        versionCode 5
-        versionName '0.1.4'
+        versionCode 6
+        versionName '0.1.5'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'CLIENT_ID', '"' + clientId + '"'
         buildConfigField 'boolean', 'VISION_APPROVED', vision
         buildConfigField 'boolean', 'PERSONAL_TOKEN', 'false'
     }
     buildFeatures { buildConfig true }
+    testBuildType providers.gradleProperty('testBuildType').orElse('debug').get()
     buildTypes {
         pilot {
             initWith release
@@ -31,6 +32,10 @@ android {
             initWith pilot
             matchingFallbacks = ['release']
             buildConfigField 'boolean', 'PERSONAL_TOKEN', 'true'
+        }
+        personalQa {
+            initWith personal
+            applicationIdSuffix '.qa'
         }
     }
     compileOptions {
@@ -52,7 +57,7 @@ def webAssets = tasks.register('prepareBioDexAssets', Sync) {
     from('../..') {
         include 'src/app/mobile.mjs', 'content/biodex-species.mjs', 'content/plants-northeast.mjs',
                 'src/modules/collection/biodex.mjs', 'src/modules/identification/service.mjs',
-                'src/modules/identification/pipeline.mjs', 'src/modules/taxonomy/service.mjs',
+                'src/modules/identification/pipeline.mjs', 'src/modules/identification/description.mjs', 'src/modules/taxonomy/service.mjs',
                 'src/server/integrations/gbif/client.mjs', 'src/server/integrations/http.mjs'
     }
 }

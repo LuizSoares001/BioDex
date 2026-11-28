@@ -96,6 +96,10 @@ select{font:600 .85rem system-ui;padding:8px 10px;border-radius:8px;border:1px s
 .candidate:has(input:checked){border-color:var(--yellow-dark);background:#fff8df}
 .candidate input{width:20px;height:20px;accent-color:var(--green)}
 .candidate strong{display:block}
+.candidate-description{display:block;margin-top:5px;font-size:.9rem}
+.round-picker{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:16px}
+.round-picker label{width:100%;font-weight:700}
+.round-picker select{min-width:0;max-width:100%}
 .candidate em{color:var(--muted);font-size:.88rem}
 .badge{font:700 .66rem ui-monospace,monospace;letter-spacing:.6px;padding:5px 8px;border-radius:6px;white-space:nowrap}
 .badge.in{background:var(--yellow);color:#4b3a07}.badge.out{background:#e7ede5;color:var(--muted)}.badge.done{background:var(--leaf);color:#fff}

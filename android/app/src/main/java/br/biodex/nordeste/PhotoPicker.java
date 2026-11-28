@@ -34,7 +34,7 @@ final class PhotoPicker {
         try {
             if (camera) {
                 file.getParentFile().mkdirs();
-                cameraUri=FileProvider.getUriForFile(app,"br.biodex.nordeste.camera",file);
+                cameraUri=FileProvider.getUriForFile(app,app.getPackageName()+".camera",file);
                 Intent intent=new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT,cameraUri);
                 intent.setClipData(ClipData.newRawUri("BioDex",cameraUri));
                 intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -49,7 +49,7 @@ final class PhotoPicker {
     void result(int request,int result,Intent data) {
         if (session==null || result!=Activity.RESULT_OK) { cancel(); return; }
         Uri uri=request==CAMERA ? cameraUri : data==null ? null : data.getData();
-        if (uri==null || !"content".equals(uri.getScheme()) || (request==GALLERY && "br.biodex.nordeste.camera".equals(uri.getAuthority()))) {
+        if (uri==null || !"content".equals(uri.getScheme()) || (request==GALLERY && (app.getPackageName()+".camera").equals(uri.getAuthority()))) {
             finish(false,"Imagem indisponível."); return;
         }
         MainActivity.Session owner=session;
