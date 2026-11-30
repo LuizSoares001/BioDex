@@ -1,0 +1,84 @@
+% Compilar com pdfLaTeX a partir desta pasta.
+\documentclass[a4paper,11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern,graphicx,xcolor}
+\usepackage[margin=2cm,footskip=1cm]{geometry}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={BioDex: guia ilustrado da versão 0.2.1},pdfauthor={Projeto BioDex}}
+\definecolor{verde}{HTML}{164D39}
+\raggedright
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\newcommand{\topo}[1]{{\small\sffamily\color{verde} BioDex \enspace / \enspace Android pessoal 0.2.1}\par\medskip{\Large\bfseries\sffamily #1}\par\smallskip}
+\newcommand{\quadro}[4]{\begin{minipage}[t]{#1\linewidth}\vspace{0pt}\centering
+\includegraphics[width=\linewidth,height=#2,keepaspectratio]{figuras/#3}\par\smallskip
+{\raggedright\small #4\par}\end{minipage}}
+\newcommand{\tela}[2]{\quadro{.31}{10.3cm}{#1}{#2}}
+\newcommand{\parfoto}[4]{\quadro{.48}{6cm}{#1}{#2}\hfill\quadro{.48}{6cm}{#3}{#4}\par}
+\newcommand{\credito}[3]{\href{#2}{#1}, \href{#3}{licença}}
+\begin{document}
+\topo{Guia ilustrado do BioDex}
+O BioDex é um jogo sobre a biodiversidade do Nordeste brasileiro. Nesta versão, você pode descobrir 104 espécies por pistas, percorrer três trilhas, montar um álbum com colegas e registrar uma fotografia. Este guia acompanha uma partida desde a primeira abertura até a inclusão de uma foto na coleção.
+
+\quadro{.49}{11cm}{boas-vindas}{Na primeira abertura, escolha \textbf{Começar tutorial} para receber instruções sobre os controles ou \textbf{Pular} para explorar.}\hfill
+\quadro{.47}{9cm}{menu}{No Android, \textbf{Perfil} dá acesso às contas locais, à opção de rever o tutorial e à configuração do iNaturalist. Captura do menu no Galaxy S24, na variante QA.}\par
+
+\textbf{Onde o progresso fica salvo.} O visitante pode começar a jogar offline. Criar uma conta local a partir dele preserva sua coleção. A desinstalação do aplicativo ou a perda do aparelho pode apagar o progresso e as fotos.
+
+\textbf{Como ler as imagens.} O tutorial foi capturado no Chrome com toque. As demais telas de jogo vêm da demonstração local no Chrome. O fluxo de foto usa fotografias reais e sugestões simuladas. As fichas biológicas estão em revisão.
+
+\newpage
+\topo{Descobrir uma espécie}
+Em \textbf{Espécies}, abra uma carta desconhecida. A silhueta inicia uma rodada com alternativas e uma pista. Você pode pedir outra pista antes de responder. O jogo atualiza o XP possível à medida que a rodada avança.
+
+\tela{colecao}{A coleção mostra o número de cartas descobertas e organiza as silhuetas por raridade.}\hfill
+\tela{filtros-abertos}{Use \textbf{Filtrar} para restringir o estado ou grupo. Toque em \textbf{Raridade} para inverter a ordem.}\hfill
+\tela{quiz}{Na carta 037, leia as pistas e escolha uma das alternativas. Uma resposta errada sai da lista.}\par
+
+\quadro{.31}{6.8cm}{revelada}{Acertar revela a ficha do tamanduá-mirim.}\hfill
+\quadro{.65}{6.8cm}{tamandua}{Fotografia de referência de \textit{Tamandua tetradactyla}. Compare a cauda e o perfil do focinho com a silhueta. Foto de \credito{Fernando Sessegolo}{https://commons.wikimedia.org/wiki/File:Tamandua_tetradactyla_203668688.jpg}{https://creativecommons.org/publicdomain/zero/1.0/} CC0 1.0.}\par
+
+\newpage
+\topo{Percorrer as expedições}
+Abra \textbf{Expedições}, toque em um destino do mapa e selecione \textbf{Jogar desafio}. Completar a parada salva o avanço. Quando a espécie já foi descoberta, a rodada funciona como treino, sem XP adicional.
+
+\tela{parada}{\textbf{Caatinga.} A segunda parada fica disponível após concluir a primeira.}\hfill
+\tela{manguezal}{\textbf{Manguezal.} A primeira pergunta convida a reconhecer quem caminha sobre a lama.}\hfill
+\tela{litoral}{\textbf{Litoral.} A pergunta inicial remete a um animal que se agarra com a cauda.}\par
+
+\parfoto{caranguejo}{Caranguejo-uçá (\textit{Ucides cordatus}). Foto de \credito{Umehlig}{https://commons.wikimedia.org/wiki/File:Ucides_cordatus_cordatus.jpg}{https://creativecommons.org/licenses/by-sa/2.5/} CC BY-SA 2.5.}{cavalo-marinho}{Cavalo-marinho (\textit{Hippocampus reidi}). Foto de \credito{Pauline Walsh Jacobson}{https://commons.wikimedia.org/wiki/File:Hippocampus_reidi_301806115.jpg}{https://creativecommons.org/licenses/by/4.0/} CC BY 4.0.}
+
+\newpage
+\topo{Completar o álbum da turma}
+A aba \textbf{Turma} reúne as contribuições para o álbum \textit{Mamíferos do Nordeste}. Depois de descobrir a carta 037, experimente colar o tamanduá-mirim no álbum e trocar o código com um colega.
+
+\tela{contribuir}{Toque em \textbf{Contribuir com uma carta} e escolha uma espécie já descoberta na sua coleção.}\hfill
+\tela{album}{Confira onde a carta foi colada. Os espaços ainda vazios indicam quais espécies faltam.}\hfill
+\tela{troca}{Em \textbf{Ver turma}, copie o código para compartilhá-lo ou cole o código recebido e confirme.}\par
+
+A troca é manual e funciona offline. A coleção guarda as descobertas de cada jogador. O álbum reúne o que os participantes decidiram compartilhar. Em uma atividade em dupla, cada pessoa pode explicar qual pista sustentou sua resposta antes de contribuir com a carta.
+
+\newpage
+\topo{Registrar uma foto na coleção}
+Em \textbf{Espécies}, toque em \textbf{Registrar com foto}, escolha a imagem e confira a prévia. Na variante Android pessoal, a consulta ao iNaturalist exige internet e um token pessoal válido. Use a opção \textbf{Configurar iNaturalist} para inserir ou renovar sua credencial no aparelho.
+
+\tela{foto-real}{Prévia da fotografia escolhida. Prossiga apenas se puder autorizar o envio da imagem.}\hfill
+\tela{sugestoes}{Compare os candidatos e os selos de correspondência com o catálogo. Você também pode rejeitar todos.}\hfill
+\tela{registrada}{Confirmar a escolha do bem-te-vi registra a fotografia na carta 015.}\par
+
+\quadro{.48}{5.1cm}{bem-te-vi}{Bem-te-vi (\textit{Pitangus sulphuratus}). Foto de \credito{Carlos Meireles}{https://commons.wikimedia.org/wiki/File:Pitangus_sulphuratus_1.jpg}{https://creativecommons.org/licenses/by/2.0/} CC BY 2.0.}\hfill
+\begin{minipage}[t]{.48\linewidth}\vspace{0pt}\textbf{Origem das sugestões}\par Neste exemplo, o servidor de demonstração fornece uma sequência predefinida de nomes. A foto mostra o animal real. O percurso ilustra a decisão do jogador e a gravação da carta. A validação de ponta a ponta da identificação com foto e credencial reais permanece pendente nesta versão.\end{minipage}
+
+\newpage
+\topo{Guardar uma descoberta fora da coleção}
+Uma sugestão pode corresponder a um organismo que ainda não faz parte das 104 cartas. Se o jogador confirmar a escolha, o BioDex guarda o registro em \textbf{Outras descobertas}. Se a imagem for insuficiente para uma decisão, a opção \textbf{Nenhuma destas} permite descartar os candidatos.
+
+\quadro{.48}{8cm}{rolinha}{Rolinha-roxa (\textit{Columbina talpacoti}). Foto de \credito{RedrumCarol}{https://commons.wikimedia.org/wiki/File:Columbina_talpacoti_2024_-_Brazil.jpg}{https://creativecommons.org/licenses/by-sa/4.0/} CC BY-SA 4.0.}\hfill
+\quadro{.48}{11.5cm}{outras}{Na demonstração, a escolha da rolinha-roxa cria um registro fora do catálogo com a fotografia utilizada. A sugestão exibida é simulada.}\par
+
+\textbf{Para reproduzir o percurso.} O README do projeto descreve como iniciar a demonstração local ou compilar o Android. O arquivo \texttt{docs/tutorial-android-v1.md} detalha a sequência da carta 037, os ambientes de captura e os resultados de teste.
+
+\textbf{Créditos.} Os links nas legendas levam ao arquivo original e à licença de cada fotografia. As reproduções foram redimensionadas e tiveram seus metadados removidos. A interface pode reenquadrá-las. A lista de atribuições também acompanha o fonte em \texttt{figuras/CREDITOS.txt}.
+\end{document}
