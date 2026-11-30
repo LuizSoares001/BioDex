@@ -44,3 +44,22 @@ body:has(#panel-dex:not([hidden])){padding-bottom:145px}
 .photo-action{position:fixed;bottom:calc(63px + env(safe-area-inset-bottom));left:50%;right:auto;transform:translateX(-50%);margin:0;white-space:nowrap;background:#fff4d7}
 .photo-action:active{transform:translateX(-50%) translateY(1px)}.dex-row{scroll-margin-block:45px 118px}
 #toast{pointer-events:none}.map button[aria-pressed=true]:before{background:#f3be37}
+
+#tutorial-dock { position: sticky; top: 0; z-index: 12; }
+#tutorial {
+  max-width: 960px; margin: 0 auto; padding: 8px 16px;
+  background: #fff5d9; color: var(--forest); border: 1px solid var(--edge);
+  border-left: 5px solid #c49530; box-shadow: 0 2px 5px #233e291f;
+}
+#tutorial-title { font: bold 17px Georgia, serif; }
+#tutorial-text { margin: 3px 0; font-size: 14px; line-height: 1.35; }
+.tutorial-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tutorial-actions button, #profile { min-height: 44px; }
+.tutorial-actions button { padding: 5px 12px; font-size: 14px; }
+#tutorial-action { background: var(--forest); color: #fff5d9; }
+#tutorial-skip { background: transparent; color: var(--forest); border: 0; box-shadow: none; text-decoration: underline; }
+.tutorial-target { outline: 3px solid #ad7616 !important; outline-offset: -3px; }
+.tabs .tutorial-target, #profile.tutorial-target, .filter-row.tutorial-target { outline-color: #ffda72 !important; }
+#team-dialog #tutorial { margin-bottom: 10px; }
+#team-dialog:has(#tutorial:not([hidden])) { max-height: 92dvh; }
+@media (max-height: 480px) { #tutorial-dock { position: relative; } }

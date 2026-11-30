@@ -159,16 +159,18 @@ public final class MainActivity extends Activity {
     }
     private void account(Session s) {
         s.job(()->s.inat.linked(),linked->{
-            String[] actions={linked ? "Desconectar iNaturalist" : "Conectar iNaturalist","Gerenciar autorizações no iNaturalist",s.guest ? "Continuar sem conta" : "Sair do perfil","Excluir perfil neste aparelho","Entrar","Criar conta"};
+            String[] actions={linked ? "Desconectar iNaturalist" : "Conectar iNaturalist","Gerenciar autorizações no iNaturalist",s.guest ? "Continuar sem conta" : "Sair do perfil","Excluir perfil neste aparelho","Entrar","Criar conta","Rever tutorial"};
             if (BuildConfig.PERSONAL_TOKEN) {
                 actions[0]="Token pessoal iNaturalist";
                 actions[1]="Remover token deste perfil";
             }
             int[] order=s.guest ? new int[]{5,4,2,0,1,3} : new int[]{4,5,2,0,1,3};
-            String[] labels=new String[order.length];
-            for(int index=0;index<order.length;index++) labels[index]=actions[order[index]];
+            final int[] menu=BuildConfig.PERSONAL_TOKEN ? new int[]{order[0],order[1],2,6,0,1,3} : order;
+            String[] labels=new String[menu.length];
+            for(int index=0;index<menu.length;index++) labels[index]=actions[menu[index]];
             new AlertDialog.Builder(this).setTitle(s.name).setItems(labels,(d,index)->{
-                int i=order[index];
+                int i=menu[index];
+                if(i==6) {s.web.evaluateJavascript("window.dispatchEvent(new Event('biodex-replay'))",null); return;}
                 if(i==4 || i==5) {accountForm(i==5,s.guest ? s.owner : null); return;}
                 if(i==0 && BuildConfig.PERSONAL_TOKEN) personalToken(s,linked);
                 else if(i==1 && BuildConfig.PERSONAL_TOKEN) s.job(()->{s.inat.disconnect();return null;},value->{
@@ -197,7 +199,7 @@ public final class MainActivity extends Activity {
         form.setPadding(dp(20),dp(8),dp(20),dp(4));
         form.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         String status=linked ? "Este perfil já possui um token. " : "";
-        form.addView(label(status+"Entre na sua conta na página oficial do iNaturalist. Se precisar criar uma conta, faça o cadastro no site. Copie o texto da página do token com o campo api_token e cole aqui.",16));
+        form.addView(label(status+"Entre no iNaturalist pelo botão abaixo. Copie o JWT ou o JSON com api_token. Volte ao BioDex, cole no campo e toque em Validar e salvar. Quando expirar, repita estes passos.",16));
         form.addView(button("Abrir página do token",()->browse(Inat.TOKEN_PAGE)));
         EditText input=new EditText(this);
         input.setHint("Cole o JWT ou o JSON da página");
@@ -207,7 +209,8 @@ public final class MainActivity extends Activity {
         input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(20000)});
         form.addView(input);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Token pessoal iNaturalist").setView(form)
+        ScrollView scroll=new ScrollView(this); scroll.addView(form);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Token pessoal iNaturalist").setView(scroll)
             .setNegativeButton("Cancelar",null)
             .setPositiveButton("Validar e salvar",(d,i)->{
                 String paste=input.getText().toString();
@@ -312,7 +315,7 @@ public final class MainActivity extends Activity {
                             if (!code.matches("BDX1-[0-9a-f]{8}(-[0-9a-f]{9}){1,128}")) throw new UserMessage("Código inválido.");
                             ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Turma BioDex",code));
                             result=true; break;
-                        case "load": result=profiles.load(owner); break;
+                        case "load": result=profiles.load(owner).put("personal",BuildConfig.PERSONAL_TOKEN); break;
                         case "save": result=profiles.save(owner,args); break;
                         case "health": result=inat.health(); break;
                         case "match": result=remote.match(args.getString("name"),args.isNull("rank") ? "" : args.getString("rank")); break;

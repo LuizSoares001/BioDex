@@ -21,7 +21,10 @@ public class ScreenTest {
     private static final String QA_PASSWORD="senha-sintetica";
     private ActivityScenario<MainActivity> launch() {
         ActivityScenario<MainActivity> screen=ActivityScenario.launch(MainActivity.class);
-        screen.onActivity(app->app.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+        screen.onActivity(app->{
+            app.setTurnScreenOn(true);
+            app.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
         return screen;
     }
     private static List<View> views(View root) {
@@ -122,6 +125,7 @@ public class ScreenTest {
         android.app.Instrumentation runner=InstrumentationRegistry.getInstrumentation();
         Context ctx=runner.getTargetContext();
         String name="Token-"+UUID.randomUUID();
+        boolean monitoring=false;
         CompletableFuture<String> destination=new CompletableFuture<>();
         android.app.Instrumentation.ActivityMonitor browser=new android.app.Instrumentation.ActivityMonitor() {
             @Override public android.app.Instrumentation.ActivityResult onStartActivity(Intent intent) {
@@ -136,19 +140,58 @@ public class ScreenTest {
             // O mesmo pacote de testes também pode ser executado sobre a variante OAuth.
             org.junit.Assume.assumeTrue(js(screen,"document.getElementById('provider').textContent").toLowerCase(java.util.Locale.ROOT).contains("token"));
             runner.addMonitor(browser);
+            monitoring=true;
             js(screen,"document.getElementById('open-register').click()");
             js(screen,"document.getElementById('photo-connection').click()");
             tapNative("Abrir página do token");
             assertEquals(Inat.TOKEN_PAGE,destination.get(5,TimeUnit.SECONDS));
             tapNative("Cancelar");
         } finally {
-            runner.removeMonitor(browser);
+            if(monitoring) runner.removeMonitor(browser);
             try(Profiles db=new Profiles(ctx)) { db.delete(db.authenticate(name,QA_PASSWORD.toCharArray(),false)); }
         }
     }
     private void openFromCollection(ActivityScenario<MainActivity> screen,String number) throws Exception {
         until(screen,"location.hash==='#dex' && !document.getElementById('panel-dex').hidden && document.querySelectorAll('.dex-row').length===104");
         js(screen,"document.querySelector(\".dex-row[aria-label^='Nº "+number+":']\").click()");
+    }
+
+    @Test public void tutorialReturnsFromExternalTokenPage() throws Exception {
+        android.app.Instrumentation runner=InstrumentationRegistry.getInstrumentation();
+        Context ctx=runner.getTargetContext();
+        org.junit.Assume.assumeTrue(ctx.getPackageName().endsWith(".qa"));
+        String name="Navegador-"+UUID.randomUUID();
+        try(Profiles db=new Profiles(ctx)) {
+            String owner=db.authenticate(name,QA_PASSWORD.toCharArray(),true);
+            try {
+                ctx.getSharedPreferences("entrada",Context.MODE_PRIVATE).edit().putString("perfil",owner).commit();
+                try(ActivityScenario<MainActivity> screen=launch()) {
+                    until(screen,"document.querySelector('#tutorial').dataset.step==='welcome'");
+                }
+                org.json.JSONObject record=db.load(owner);
+                record.getJSONArray("state").getJSONArray(0).getJSONObject(1)
+                    .put("tutorial",new org.json.JSONObject().put("step","token"));
+                db.save(owner,record);
+                try(ActivityScenario<MainActivity> screen=launch()) {
+                    guidedTap(screen,"token","#tutorial-action");
+                    tapNative("Abrir página do token");
+                    long end=SystemClock.elapsedRealtime()+10000;
+                    while(screen.getState()==androidx.lifecycle.Lifecycle.State.RESUMED && SystemClock.elapsedRealtime()<end)
+                        SystemClock.sleep(100);
+                    assertNotEquals(androidx.lifecycle.Lifecycle.State.RESUMED,screen.getState());
+                    // Volta à tarefa QA sem inspecionar, copiar ou fotografar a página externa.
+                    String component=new ComponentName(ctx,MainActivity.class).flattenToShortString();
+                    try(java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                        runner.getUiAutomation().executeShellCommand("am start -W -n "+component))) {
+                        byte[] buffer=new byte[512]; while(in.read(buffer)!=-1) { /* esperar retorno */ }
+                    }
+                    tapNative("Cancelar");
+                    until(screen,"location.hash==='#register' && document.querySelector('#tutorial').dataset.step==='token'");
+                    guidedTap(screen,"token","#tutorial-skip");
+                    guidedTap(screen,"finish","#tutorial-action");
+                }
+            } finally { db.delete(owner); }
+        }
     }
 
     @Test public void offlineQuizThroughRealScreenAndColdStart() throws Exception {
@@ -307,6 +350,93 @@ public class ScreenTest {
         until(screen,target+" && "+target+".getClientRects().length>0 && !"+target+".disabled");
         js(screen,target+".click()");
     }
+    // Injeta DOWN/UP na WebView do pacote QA. O hit-test detecta alvos cobertos pelo guia.
+    private void touch(ActivityScenario<MainActivity> screen,String selector) throws Exception {
+        String target="document.querySelector("+org.json.JSONObject.quote(selector)+")";
+        until(screen,target+" && "+target+".getClientRects().length>0");
+        String coords="(()=>{const b="+target+"; const r=b.getBoundingClientRect();"+
+            "const x=r.left+r.width/2,y=r.top+r.height/2;"+
+            "return b.contains(document.elementFromPoint(x,y)) ? [x/innerWidth,y/innerWidth] : null})()";
+        if ("null".equals(js(screen,coords))) js(screen,target+".scrollIntoView({block:'center'})");
+        until(screen,coords+"!==null");
+        org.json.JSONArray point=new org.json.JSONArray(js(screen,coords));
+        float u=(float)point.getDouble(0),v=(float)point.getDouble(1);
+        screen.onActivity(app->{
+            for(View view:views(app.getWindow().getDecorView())) if(view instanceof WebView) {
+                long start=SystemClock.uptimeMillis();
+                for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}) {
+                    MotionEvent event=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,u*view.getWidth(),v*view.getWidth(),0);
+                    event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                    view.dispatchTouchEvent(event); event.recycle();
+                }
+                return;
+            }
+            fail("WebView indisponível");
+        });
+    }
+    private void guidedTap(ActivityScenario<MainActivity> screen,String step,String target) throws Exception {
+        until(screen,"document.querySelector('#tutorial').dataset.step==='"+step+"'");
+        touch(screen,target);
+    }
+    @Test public void tutorialTouchAndResume() throws Exception {
+        Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        org.junit.Assume.assumeTrue(ctx.getPackageName().endsWith(".qa"));
+        android.os.Bundle args=InstrumentationRegistry.getArguments();
+        String phase=args.getString("tutorialPhase","");
+        String name="Guia-"+(phase.isEmpty() ? UUID.randomUUID() : UUID.fromString(args.getString("fixture")));
+        boolean keepFixture=false;
+        try {
+            if(!phase.equals("verify")) try(ActivityScenario<MainActivity> screen=launch()) {
+                enter(screen,name,true);
+                guidedTap(screen,"welcome","#tutorial-action");
+                guidedTap(screen,"profile","#profile");
+                tapNative("Rever tutorial");
+                guidedTap(screen,"welcome","#tutorial-action");
+                guidedTap(screen,"profile","#tutorial-skip");
+                guidedTap(screen,"filters","#filters");
+                guidedTap(screen,"unknown","[data-choice=unknown]");
+                guidedTap(screen,"animals","[data-choice=Animais]");
+                guidedTap(screen,"mammals","[data-choice=mamiferos]");
+                guidedTap(screen,"sort","#sort");
+                guidedTap(screen,"card","[data-card='37']");
+                guidedTap(screen,"clue","#quiz-clue");
+                until(screen,"document.querySelector('#tutorial').dataset.step==='answer'");
+            }
+            if(phase.equals("seed")) {keepFixture=true;return;}
+            try(ActivityScenario<MainActivity> screen=launch()) {
+                until(screen,"document.querySelector('#tutorial').dataset.step==='answer' && document.querySelectorAll('#quiz-clues li').length===2");
+                for(String step:new String[]{"answer","trailAnswer"}) {
+                    js(screen,"[...document.querySelectorAll('#quiz-options button')].find(b=>b.textContent==='Tamanduá-mirim').dataset.qa='correct'");
+                    guidedTap(screen,step,"[data-qa=correct]");
+                    if(step.equals("answer")) {
+                        guidedTap(screen,"collection","#return-entry");
+                        guidedTap(screen,"exp","[data-tab=exp]");
+                        guidedTap(screen,"caatinga","[data-trail=caatinga]");
+                        guidedTap(screen,"play","#play-trail");
+                        until(screen,"document.querySelector('#quiz-xp').textContent==='Vale 0 XP'");
+                    }
+                }
+                guidedTap(screen,"trailBack","#viewer-detail .gold");
+                guidedTap(screen,"mangrove","[data-trail=manguezal]");
+                guidedTap(screen,"coast","[data-trail=litoral]");
+                guidedTap(screen,"team","[data-tab=team]");
+                guidedTap(screen,"contribute","#contribute");
+                guidedTap(screen,"paste","[data-sticker='37']");
+                guidedTap(screen,"members","#members");
+                guidedTap(screen,"copy","#copy-code");
+                guidedTap(screen,"received","#tutorial-action");
+                guidedTap(screen,"species","[data-tab=dex]");
+                guidedTap(screen,"register","#open-register");
+                guidedTap(screen,"connection","#tutorial-action");
+                tapNative("Cancelar");
+                guidedTap(screen,"token","#tutorial-skip");
+                guidedTap(screen,"finish","#tutorial-action");
+                until(screen,"location.hash==='#dex' && document.querySelector('#tutorial').hidden && document.querySelector('#xp').textContent==='8 XP'");
+            }
+        } finally {
+            if(!keepFixture) try(Profiles db=new Profiles(ctx)){db.delete(db.authenticate(name,QA_PASSWORD.toCharArray(),false));}
+        }
+    }
     @Test public void threeTabsAndAlbum() throws Exception {
         String name="Trilha-"+UUID.randomUUID();
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -395,7 +525,8 @@ public class ScreenTest {
         android.app.Instrumentation.ActivityMonitor monitor=new android.app.Instrumentation.ActivityMonitor() {
             @Override public android.app.Instrumentation.ActivityResult onStartActivity(Intent intent) {
                 if (Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())) {
-                    returns.incrementAndGet();
+                    if(returns.getAndIncrement()==0)
+                        return new android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED,null);
                     return new android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_OK,new Intent().setData(fixture));
                 }
                 if (android.provider.MediaStore.ACTION_IMAGE_CAPTURE.equals(intent.getAction())) {
@@ -421,6 +552,9 @@ public class ScreenTest {
                 enter(screen,name,true);
                 until(screen,"document.querySelectorAll('.dex-row').length===104");
                 js(screen,"document.getElementById('open-register').click()");
+                press(screen,"label.drop");
+                tapNative("Abrir galeria");
+                until(screen,"document.getElementById('capture-status').textContent.includes('cancelada') && document.getElementById('photo-preview').hidden");
                 for (String option:new String[]{"Tirar foto","Abrir galeria"}) {
                     js(screen,"document.getElementById('capture-status').textContent='';document.getElementById('photo').click()");
                     tapNative(option);
@@ -428,7 +562,7 @@ public class ScreenTest {
                     assertEquals("true",js(screen,"document.getElementById('identify').disabled && document.getElementById('identify').textContent==='Identificação indisponível'"));
                     assertEquals("true",js(screen,"document.getElementById('photo-preview').src.startsWith('blob:')"));
                 }
-                assertEquals(2,returns.get());
+                assertEquals(3,returns.get());
                 // Reproduzir um perfil cujo token já estava salvo na versão anterior.
                 if (js(screen,"document.getElementById('provider').textContent").toLowerCase(java.util.Locale.ROOT).contains("token")) {
                     try (Profiles db=new Profiles(ctx)) {
@@ -442,13 +576,14 @@ public class ScreenTest {
                             assertEquals("\"Identificar\"",js(screen,"document.getElementById('identify').textContent"));
                             // Fornece apenas respostas sintéticas, antes de qualquer envio da imagem.
                             assertEquals("true",js(screen,"var bridge=window.BioDexAndroid; var fixtureBridge={call(id,action,args){"+
-                                "if(action==='identify') return window.bioDexReply(id,true,{source:'teste',candidates:["+
+                                "if(action==='identify') return window.bioDexReply(id,true,{source:'simulated',candidates:["+
                                 "{scientificName:'Pitangus sulphuratus',rank:'species',score:90},"+
                                 "{scientificName:'Felis',rank:'genus',iconicTaxon:'Mammalia',score:40}]});"+
                                 "if(action==='match') return window.bioDexReply(id,false,'indisponível');bridge.call(id,action,args)}};"+
                                 "window.BioDexAndroid=fixtureBridge;window.BioDexAndroid===fixtureBridge"));
                             js(screen,"document.getElementById('identify').click()");
                             until(screen,"document.querySelectorAll('.candidate-description').length===2");
+                            assertEquals("true",js(screen,"!document.getElementById('simulated-result').hidden"));
                             assertEquals("true",js(screen,"document.querySelector('.candidate').textContent.includes('Habitat da ficha') && document.querySelector('.candidate').textContent.includes('Na BioDex')"));
                             assertEquals("true",js(screen,"document.querySelectorAll('.candidate')[1].textContent.includes('Gênero · Mamíferos') && document.querySelectorAll('.candidate')[1].textContent.includes('Fora da BioDex')"));
                             js(screen,"document.querySelector('#discard').click()");

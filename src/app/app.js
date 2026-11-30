@@ -16,6 +16,8 @@
   const SESSION_KEY = 'biodex-dex-session';
   const android = typeof window.BioDexAndroid !== 'undefined';
   let mobile;
+  let tutorial;
+  const advance = step => tutorial?.signal(step).catch(error => toast(error.message));
   let sessionId = android ? null : localStorage.getItem(SESSION_KEY);
   let dex = null;
   let selected = null;
@@ -70,6 +72,7 @@
     if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
     $('back').hidden = ['dex','exp','team'].includes(name);
     window.scrollTo(0, 0);
+    tutorial?.draw();
   }
   function returnToCollection() {
     const entry = dex?.entries.find(item => item.dexNumber === selected);
@@ -77,12 +80,12 @@
     showPanel('dex');
     const card = document.querySelector('.dex-row[aria-current="true"]');
     if (card) { card.focus({preventScroll:true}); card.scrollIntoView({block:'nearest'}); }
+    if (selected === 37) advance('collection');
   }
   for (const id of ['open-dex','back','return-entry']) $(id).addEventListener('click', returnToCollection);
-  $('open-register').addEventListener('click', () => showPanel('register'));
+  $('open-register').addEventListener('click', () => { showPanel('register'); advance('register'); });
 
-  function selectEntry(entry) {
-    return guard(async () => {
+  async function openEntry(entry) {
       quizTrail = null;
       selected = entry.dexNumber;
       if (entry.state === 'unknown') {
@@ -94,6 +97,11 @@
         showPanel('entry');
       }
       renderList();
+  }
+  function selectEntry(entry) {
+    return guard(async () => {
+      await openEntry(entry);
+      if (entry.dexNumber === 37) await advance('card');
     });
   }
 
@@ -135,7 +143,7 @@
       const title = entry.state === 'unknown' ? 'Que espécie é essa?' : entry.name;
       const button = el('button', {
         type:'button', class:`dex-row ${entry.state} ${entry.rarity}`,
-        'aria-current':String(entry.dexNumber === selected),
+        'data-card':entry.dexNumber, 'aria-current':String(entry.dexNumber === selected),
         'aria-label':`Nº ${pad(entry.dexNumber)}: ${title}, ${state}`, onclick:() => selectEntry(entry),
       }, el('span',{class:'art '+entry.group},el('span',{class:'num',text:'#'+pad(entry.dexNumber)}),
         el('span',{class:'scarcity',text:'✦ '+entry.rarityLabel}),el('span',{class:'thumb'},thumb(entry))),
@@ -200,14 +208,14 @@
     if (submenu) {
       items.push(el('button',{class:'menu-title',text:'‹　'+submenu,onclick:() => {submenu='';renderFilters();}}));
       for (const [key,label] of Object.entries({'':submenu === 'Animais' ? 'Todos os animais':'Todas as plantas',...groups[submenu]})) {
-        items.push(filterRow(label,() => {kingdom=submenu;group=key;updateFilters();closeFilter();},kingdom === submenu && group === key,key || 'all-group'));
+        items.push(filterRow(label,() => {kingdom=submenu;group=key;updateFilters();closeFilter();if(key==='mamiferos') advance('mammals');},kingdom === submenu && group === key,key || 'all-group'));
       }
     } else {
       items.push(el('strong',{class:'menu-title',text:'Filtrar'}));
       for (const [key,label] of Object.entries({unknown:'A descobrir',seen:'Descobertas',registered:'Com foto'})) {
-        items.push(filterRow(label,() => {if (states.has(key)) states.delete(key); else states.add(key); updateFilters();},states.has(key),key));
+        items.push(filterRow(label,() => {if (states.has(key)) states.delete(key); else states.add(key); updateFilters();if(key==='unknown' && states.has(key)) advance('unknown');},states.has(key),key));
       }
-      for (const name of Object.keys(groups)) items.push(filterRow(name + (kingdom === name ? ' ✓':''),() => {submenu=name;renderFilters();},undefined,name));
+      for (const name of Object.keys(groups)) items.push(filterRow(name + (kingdom === name ? ' ✓':''),() => {submenu=name;renderFilters();if(name==='Animais') advance('animals');},undefined,name));
       if (kingdom || states.size) items.push(el('button',{class:'clear',text:'Limpar filtros',onclick:clearFilters}));
     }
     $('filter-popup').replaceChildren(...items);
@@ -215,18 +223,27 @@
   $('filters').onclick = () => {
     if (!$('filter-popup').hidden) return closeFilter();
     $('filter-popup').hidden = false; $('filters').setAttribute('aria-expanded','true');
-    document.body.classList.add('filtering'); renderFilters();
+    document.body.classList.add('filtering'); renderFilters(); advance('filters');
   };
   document.addEventListener('click',event => {
-    if (!$('filter-popup').hidden && !event.composedPath().includes(document.querySelector('.toolbar'))) closeFilter();
+    const path = event.composedPath();
+    if (!$('filter-popup').hidden && !path.includes(document.querySelector('.toolbar')) && !path.includes($('tutorial'))) closeFilter();
   });
   $('sort').onclick = () => {
     descending = !descending;
+    renderSort();
+    closeFilter();renderList();advance('sort');
+  };
+  function renderSort() {
     $('sort').textContent = descending ? 'Raridade ↓':'Raridade ↑';
     $('sort').setAttribute('aria-label',descending ? 'Raridade, mais raras primeiro':'Raridade, mais comuns primeiro');
-    closeFilter();renderList();
-  };
-  document.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => {if (dex && !busy) showPanel(button.dataset.tab);});
+  }
+  document.querySelectorAll('[data-tab]').forEach(button => button.onclick = () => {
+    if (!dex || busy) return;
+    const tab = button.dataset.tab;
+    showPanel(tab);
+    advance(tab === 'dex' ? 'species' : tab);
+  });
   function sticker(number) {return el('img',{src:`/art/${number}.webp`,alt:'',class:'sticker'});}
   function renderExpedition() {
     const trail = dex.trails[destination], done = dex.progress[destination] || 0;
@@ -238,14 +255,21 @@
       el('strong',{text:finished?'Todas as paradas descobertas.':trail.prompts[done]})));
     $('play-trail').textContent = finished ? 'Ver na coleção':'▶　Jogar desafio';
   }
-  document.querySelectorAll('[data-trail]').forEach(pin => pin.onclick=()=>{destination=pin.dataset.trail;renderExpedition();});
-  $('play-trail').onclick = () => guard(async () => {
+  document.querySelectorAll('[data-trail]').forEach(pin => pin.onclick=()=>{
+    destination=pin.dataset.trail;renderExpedition();
+    advance({caatinga:'caatinga',manguezal:'mangrove',litoral:'coast'}[destination]);
+  });
+  async function startTrail() {
     const trail = dex.trails[destination];
     if (dex.progress[destination] === trail.stops.length) {
       selected = trail.stops[trail.stops.length-1]; clearFilters(); returnToCollection(); return;
     }
     quiz = await api('/api/biodex/quiz',{body:{trail:destination}});
     quizTrail = destination; selected=quiz.dexNumber; renderQuiz();showPanel('quiz');
+  }
+  $('play-trail').onclick = () => guard(async () => {
+    await startTrail();
+    if (destination === 'caatinga' && location.hash === '#quiz') await advance('play');
   });
   function renderTeam() {
     const cards = dex.album.cards;
@@ -267,18 +291,20 @@
   $('dismiss').onclick=()=>$('team-dialog').close();
   $('contribute').onclick = () => {
     const choices = dex.entries.filter(item => targets.includes(item.dexNumber) && item.state!=='unknown' && !dex.album.cards.includes(item.dexNumber));
-    dialog('Escolha uma carta',...(choices.length ? choices.map(entry => el('button',{class:'pick-card',text:entry.name,onclick:()=>guard(async()=>{
+    dialog('Escolha uma carta',...(choices.length ? choices.map(entry => el('button',{class:'pick-card','data-sticker':entry.dexNumber,text:entry.name,onclick:()=>guard(async()=>{
       await api('/api/biodex/album',{body:{number:entry.dexNumber}});await refresh();renderTeam();$('team-dialog').close();toast('✓ Carta colada no álbum!');
+      if (entry.dexNumber === 37) await advance('paste');
     })})) : [el('p',{text:'Descubra um dos mamíferos que faltam para colar sua carta.'}),el('button',{class:'gold',text:'Buscar mamíferos',onclick:()=>{
       states.clear();states.add('unknown');kingdom='Animais';group='mamiferos';updateFilters();showPanel('dex');
     }})]));
+    advance('contribute');
   };
   function showMembers() {
     const {room,member,members,code}=dex.album;
     const bits = mask => [1,2,4,8].filter(bit=>bit & mask).length;
     const share = el('textarea',{readonly:'','aria-label':'Código para compartilhar',rows:'2'});
     share.value=code;share.onclick=()=>share.select();
-    const input=el('textarea',{'aria-label':'Código recebido',placeholder:'Cole o código recebido',rows:'2'});
+    const input=el('textarea',{id:'received-code','aria-label':'Código recebido',placeholder:'Cole o código recebido',rows:'2'});
     const feedback=el('p',{role:'status'});
     const apply = async (join=false) => {
       try {
@@ -294,19 +320,21 @@
     dialog('Ver turma',el('strong',{text:'Guardiões da Caatinga · '+room.toUpperCase()}),
       el('ul',{class:'members'},...Object.entries(members).map(([id,mask])=>el('li',{text:`${id===member?'Você':'Explorador '+id.slice(-4).toUpperCase()} · ${bits(mask)} carta(s)` }))),
       el('p',{text:'Envie este código para convidar alguém ou atualizar o álbum em outro aparelho.'}),share,
-      el('button',{class:'outline',text:'Copiar código',onclick:async()=>{
+      el('button',{id:'copy-code',class:'outline',text:'Copiar código',onclick:async()=>{
         try {
           if(android) await mobile.copyCode(code); else await navigator.clipboard.writeText(code);
           toast('Código copiado');
+          await advance('copy');
         } catch {share.focus();share.select();feedback.textContent='Selecione e copie o código acima.';}
       }}),input,el('button',{class:'gold',text:'Usar código',onclick:()=>guard(()=>apply())}),feedback);
   }
-  $('members').onclick=showMembers;
+  $('members').onclick=()=>{showMembers();advance('members');};
   window.bioDexBack = () => {
+    tutorial?.draw();
     if ($('team-dialog').open) {$('team-dialog').close();return true;}
     if (!$('filter-popup').hidden) {if(submenu){submenu='';renderFilters();}else closeFilter();return true;}
     if (location.hash === '#dex') return false;
-    if (location.hash === '#quiz' && quizTrail) showPanel('exp');else returnToCollection();
+    if ((location.hash === '#quiz' || location.hash === '#entry') && quizTrail) {showPanel('exp');advance('trailBack');} else returnToCollection();
     return true;
   };
   document.addEventListener('keydown',event => {if(event.key==='Escape' && !$('filter-popup').hidden) window.bioDexBack();});
@@ -315,6 +343,7 @@
   let prepared = null;
   let previewUrl = null;
   let capture = null;
+  let photoGeneration = 0;
   async function checkProvider() {
     try {
       const health = await api('/api/health');
@@ -332,6 +361,9 @@
     }
     $('identify').textContent = configured ? 'Identificar' : 'Identificação indisponível';
     syncCapture();
+    if (configured) await advance('token');
+    if (!configured && ['photo','identify'].includes(tutorial?.step)) await tutorial.resume();
+    tutorial?.draw();
   }
   function syncCapture() { $('identify').disabled = busy || !configured || !prepared; }
   $('photo').addEventListener('change', () => preparePhoto($('photo').files[0]));
@@ -339,7 +371,8 @@
     event.preventDefault();
     guard(async () => {
       const file = await mobile.choosePhoto();
-      if (file) await preparePhoto(file);
+      if (file) { await preparePhoto(file); if (prepared) await advance('photo'); }
+      else $('capture-status').textContent = 'Escolha cancelada. Você pode tentar de novo.';
     }).finally(syncCapture);
   });
   async function preparePhoto(file) {
@@ -366,14 +399,23 @@
     event.preventDefault();
     guard(async () => {
       syncCapture();
+      const generation = photoGeneration;
       $('capture-status').textContent = 'Buscando sugestões…';
-      try { capture = await api('/api/biodex/captures', { raw: prepared }); }
-      catch (error) { $('capture-status').textContent = error.message; await checkProvider(); throw error; }
+      try {
+        const result = await api('/api/biodex/captures', { raw: prepared });
+        if (generation !== photoGeneration) return;
+        capture = result;
+      } catch (error) {
+        if (generation !== photoGeneration) return;
+        $('capture-status').textContent = error.message; await checkProvider(); throw error;
+      }
       $('capture-status').textContent = capture.candidates.length ? '' : 'Nenhuma sugestão. Tente uma foto mais próxima e nítida.';
       renderCandidates();
+      if (capture.candidates.length) await advance('identify');
     }).finally(syncCapture);
   });
   function renderCandidates() {
+    $('simulated-result').hidden = $('demo-banner').hidden && capture.source !== 'simulated';
     const best = Math.max(...capture.candidates.map(candidate => candidate.score), 1);
     $('candidates').replaceChildren(...capture.candidates.map(candidate => {
       const badge = candidate.inBiodex
@@ -445,24 +487,90 @@
     if (result.trail) {
       destination=result.trail;
       $('reward').textContent = `✓ Parada concluída!  +${result.earnedXp} XP`;
-      $('viewer-detail').prepend(el('button',{class:'gold',text:'Voltar à trilha',onclick:()=>showPanel('exp')}));
+      $('viewer-detail').prepend(el('button',{class:'gold',text:'Voltar à trilha',onclick:()=>{showPanel('exp');advance('trailBack');}}));
     }
     if (!result.trail) toast(`Você descobriu ${result.entry.name}! +${result.earnedXp} XP`);
+    if (result.trail === 'caatinga') await advance('trailAnswer');
+    else if (!result.trail && selected === 37) {
+      if (tutorial?.step === 'clue') await advance('clue');
+      await advance('answer');
+    }
   }
-  $('quiz-clue').addEventListener('click', () => guard(async () => { quiz = await api(`/api/biodex/quiz/${quiz.id}/clue`, { method: 'POST' }); renderQuiz(); }));
+  $('quiz-clue').addEventListener('click', () => guard(async () => {
+    quiz = await api(`/api/biodex/quiz/${quiz.id}/clue`, { method: 'POST' }); renderQuiz();
+    if (quiz.dexNumber === 37 && !quizTrail) await advance('clue');
+  }));
   // ---------- Início ----------
+  function tutorialContext() {
+    const entry = dex.entries.find(item => item.dexNumber === 37);
+    return {known:entry.state !== 'unknown', pasted:dex.album.cards.includes(37),
+      trailDone:dex.progress.caatinga || 0, trailLength:dex.trails.caatinga.stops.length,
+      noClues:quiz?.dexNumber === 37 && quiz.remainingClues === 0,
+      configured, prepared:!!prepared, compared:!!capture?.candidates.length, online:navigator.onLine,
+      rightQuiz:!quizTrail && quiz?.dexNumber === 37, rightTrail:destination === 'caatinga',
+      trailQuiz:quizTrail === 'caatinga', simulated:!$('simulated-result').hidden, descending};
+  }
+  function discardTutorialPhoto() {
+    photoGeneration++;
+    capture = null; prepared = null; mobile.discardPhoto();
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    $('photo-preview').removeAttribute('src'); $('photo-preview').hidden = true;
+    $('candidates').replaceChildren(); $('candidates-panel').hidden = true;
+    $('capture-status').textContent = ''; $('drop-text').hidden = false; $('photo').value = ''; syncCapture();
+  }
+  async function restoreTutorial(step, savedOrder) {
+    const entry = dex.entries.find(item => item.dexNumber === 37);
+    if (typeof savedOrder === 'boolean') { descending=savedOrder; renderSort(); }
+    if (['unknown','animals','mammals','sort','card'].includes(step)) {
+      showPanel('dex'); clearFilters();
+      if (step !== 'unknown' && !(step === 'card' && entry.state !== 'unknown')) states.add('unknown');
+      if (step === 'sort' || step === 'card') {kingdom='Animais'; group='mamiferos';}
+      updateFilters();
+      if (['unknown','animals','mammals'].includes(step)) {
+        submenu = step === 'mammals' ? 'Animais' : '';
+        $('filter-popup').hidden = false; $('filters').setAttribute('aria-expanded','true');
+        document.body.classList.add('filtering'); renderFilters();
+      }
+    } else if (['clue','answer','collection'].includes(step)) {
+      await openEntry(entry);
+      if (step === 'clue' && !quiz?.remainingClues) await advance('clue');
+    } else if (['caatinga','play','trailAnswer','mangrove','coast','team'].includes(step)) {
+      destination = step === 'team' ? 'litoral' : step === 'coast' ? 'manguezal' : 'caatinga';
+      showPanel('exp');
+      if (step === 'trailAnswer') await startTrail();
+    } else if (['contribute','paste','members','copy','received','species'].includes(step)) {
+      showPanel('team');
+      if (step === 'paste') $('contribute').click();
+      if (['copy','received'].includes(step)) showMembers();
+    } else if (['connection','token','photo','identify','compare'].includes(step)) {
+      showPanel('register');
+    } else {
+      showPanel('dex'); clearFilters();
+      if (step === 'exp' && entry.state !== 'unknown') {
+        selected = 37; renderList();
+        document.querySelector('[data-card="37"]').scrollIntoView({block:'center'});
+      }
+    }
+  }
   guard(async () => {
     if (android) {
       const { openMobile } = await import('/src/app/mobile.mjs');
       mobile = await openMobile();
+      const guide = mobile.personal ? await import('/src/app/tutorial.mjs') : null;
       $('profile').hidden = false;
-      $('profile').onclick = () => guard(mobile.openProfile);
+      $('profile').onclick = () => guard(async () => { await advance('profile'); await mobile.openProfile(); });
       $('photo-connection').hidden = false;
-      $('photo-connection').onclick = () => guard(mobile.openConnection);
+      $('photo-connection').onclick = () => guard(async () => { await advance('connection'); await mobile.openConnection(); });
       window.addEventListener('biodex-provider', checkProvider);
-      await refresh();
       await checkProvider();
+      await refresh();
       showPanel('dex');
+      if (guide) {
+        tutorial = guide.createTutorial({saved:mobile.tutorial, save:mobile.saveTutorial, context:tutorialContext,
+          restore:restoreTutorial, configure:mobile.openConnection, discardPhoto:discardTutorialPhoto, report:error=>toast(error.message)});
+        await tutorial.resume();
+      }
       return;
     }
     if (sessionId) {

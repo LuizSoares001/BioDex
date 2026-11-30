@@ -24,6 +24,23 @@ function profile() {
 }
 const dex = '/api/biodex';
 
+test('Android: tutorial e rodada compartilham a fila de gravação e retomam no perfil correto', async () => {
+  const first = profile(), second = profile();
+  const app = await first.open();
+  const state = {step:'answer',descending:false};
+  const [round] = await Promise.all([
+    app.request(dex+'/quiz',{body:{speciesId:biodexSpecies.find(s=>s.dexNumber===37).id}}),
+    app.saveTutorial(state),
+  ]);
+  await app.request(dex+'/quiz/'+round.id+'/clue');
+  first.behavior.failSave = true;
+  await assert.rejects(app.saveTutorial({step:'done'}),/armazenamento/);
+  const restored = await first.open();
+  assert.deepEqual(restored.tutorial,state);
+  assert.equal((await restored.request(dex)).xp,0);
+  assert.equal((await second.open()).tutorial,undefined);
+});
+
 for (const mode of ['escolha', 'sorteio']) {
   test(`Android: ${mode} percorre as 104 fichas, 416 pistas e os gabaritos`, async () => {
     const app = await profile().open();

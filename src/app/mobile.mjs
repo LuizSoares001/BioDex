@@ -84,15 +84,23 @@ export async function openMobile(call = connectBridge(), encode = encodePhoto) {
     return result;
   }
   async function persist(next, photo) {
+    if (snapshot[0]?.[1].tutorial && !next[0][1].tutorial) next[0][1].tutorial = snapshot[0][1].tutorial;
     revision = await call('save', { state: next, revision, photo });
     snapshot = next;
   }
+  function enqueue(fn) {
+    const operation = queue.then(fn);
+    queue = operation.catch(() => {});
+    return operation;
+  }
   return {
     request(path, args) {
-      const operation = queue.then(() => request(path, args));
-      queue = operation.catch(() => {});
-      return operation;
+      return enqueue(() => request(path, args));
     },
+    personal: initial.personal === true,
+    discardPhoto: () => enqueue(() => { pendingPhoto = null; }),
+    tutorial: snapshot[0][1].tutorial,
+    saveTutorial: tutorial => enqueue(() => persist([[snapshot[0][0], { ...snapshot[0][1], tutorial }]])),
     copyCode: code => call('copyCode',{code}),
     openProfile: () => call('profile'),
     openConnection: () => call('connection'),

@@ -11,6 +11,10 @@
 <header><div class="mast"><button class="brand" id="open-dex" aria-label="Abrir coleção BioDex"><span class="brand-icon" aria-hidden="true">✳</span>BioDex</button><span class="region">Nordeste brasileiro</span><span class="trainer"><strong id="level">Nível 1</strong><span id="xp">0 XP</span></span><button id="profile" class="secondary" hidden>Perfil</button></div></header>
 
 <p id="toast" role="status" aria-live="polite" hidden></p>
+<div id="tutorial-dock"><aside id="tutorial" aria-labelledby="tutorial-title" hidden>
+  <div aria-live="polite"><strong id="tutorial-title"></strong><p id="tutorial-text"></p></div>
+  <div class="tutorial-actions"><button id="tutorial-action"></button><button id="tutorial-skip"></button></div>
+</aside></div>
 
 <main><button id="back" class="back" hidden>← &nbsp; Voltar à coleção</button>
   <!-- BioDex -->
@@ -66,6 +70,7 @@
     </div>
     <div class="card-panel" id="candidates-panel" hidden>
       <span class="eyebrow">COMPARE AS SUGESTÕES</span>
+      <p id="simulated-result" class="note" hidden>Demonstração · Identificação simulada</p>
       <h2>Quem é este ser vivo?</h2>
       <p class="note">Sugestões automáticas não são certeza. Compare a foto com as características antes de escolher.</p>
       <div id="candidates" class="candidates"></div>
