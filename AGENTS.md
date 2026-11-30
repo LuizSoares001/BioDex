@@ -5,6 +5,8 @@ Regras para as duas pessoas da equipe e para a IA que cada uma usa. Vale para qu
 > **Versão 1 — 26/11/2026 — confirmada por Caio; aguardando revisão do Luiz Fernando.**
 > Itens marcados com **[SUPOSIÇÃO]** ainda não foram confirmados e precisam do "ok" das duas pessoas antes de valer.
 
+> **Exceção solicitada pelo proprietário em 30/11/2026.** É autorizada a criação inicial da branch `main` a partir do estado atual da branch `codex/android-quiz-pessoal`, incluindo as alterações de documentação desta solicitação, e sua definição como branch padrão no GitHub. Esta autorização vale somente para essa criação inicial. As alterações na interface e nos arquivos compartilhados permanecem sujeitas à revisão humana da equipe.
+
 ## 1. Quem é quem
 
 | Pessoa | Conta GitHub | IA que usa | Prefixo de branch da IA |
@@ -73,7 +75,7 @@ Um agente **só pode com pedido explícito da sua pessoa na conversa**:
 
 Um agente **nunca**:
 
-- Faz commit ou push direto na `main`, faz merge, aprova PR ou força push (`--force`) em branch que não criou.
+- Faz commit ou push direto na `main`, salvo a criação inicial autorizada acima; faz merge, aprova PR ou força push (`--force`) em branch que não criou.
 - Mexe numa branch com o prefixo do outro agente ou da outra pessoa.
 - Inclui tokens, `.env`, JWT do iNaturalist, documentos pessoais, assinaturas, fotos privadas ou coordenadas sensíveis.
 - Inventa resultado: teste não executado não é "aprovado", mock não é integração real, sugestão da IA não é identificação validada.
@@ -86,7 +88,7 @@ Ao terminar uma tarefa, o agente diz o que mudou, como verificou e o que ficou p
 
 1. Uma Issue por tarefa (template `Tarefa`), com responsável e critério de conclusão.
 2. Branch curta por Issue: `<prefixo>/<numero-issue>-<descricao>`, ex.: `codex/12-inaturalist-auth`, `claude/15-tela-hipotese`.
-3. `main` sempre demonstrável. Só entra por PR.
+3. `main` sempre demonstrável. Após a criação inicial autorizada acima, alterações entram por PR.
 4. Revisão:
    - PR só na própria frente: a outra pessoa revisa; **[SUPOSIÇÃO]** até 30/11, se não houver revisão em 12 h, o autor pode integrar e avisar no PR.
    - PR que toca a outra frente ou arquivos compartilhados: precisa de aprovação explícita da outra pessoa, sem exceção.
