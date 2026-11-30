@@ -1,0 +1,7 @@
+As imagens de tela mostram o BioDex 0.2.1. Menu recortado do Galaxy S24 (QA), tutorial no Chrome a partir da entrega de 30/11 e demais capturas do servidor de demonstração no Chrome. As sugestões de foto são simuladas.
+Fotografias de referência e usadas no aplicativo, consultadas em 30/11/2026. Cópias redimensionadas/comprimidas e sem EXIF. A interface pode recortar a fotografia ao exibi-la.
+Tamanduá-mirim — Fernando Sessegolo — CC0 1.0 — https://commons.wikimedia.org/wiki/File:Tamandua_tetradactyla_203668688.jpg — https://creativecommons.org/publicdomain/zero/1.0/
+Caranguejo-uçá — Umehlig — CC BY-SA 2.5 — https://commons.wikimedia.org/wiki/File:Ucides_cordatus_cordatus.jpg — https://creativecommons.org/licenses/by-sa/2.5/
+Cavalo-marinho — Pauline Walsh Jacobson — CC BY 4.0 — https://commons.wikimedia.org/wiki/File:Hippocampus_reidi_301806115.jpg — https://creativecommons.org/licenses/by/4.0/
+Bem-te-vi — Carlos Meireles — CC BY 2.0 — https://commons.wikimedia.org/wiki/File:Pitangus_sulphuratus_1.jpg — https://creativecommons.org/licenses/by/2.0/
+Rolinha-roxa — RedrumCarol — CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Columbina_talpacoti_2024_-_Brazil.jpg — https://creativecommons.org/licenses/by-sa/4.0/
