@@ -29,6 +29,10 @@ final class Profiles extends SQLiteOpenHelper {
     }
 
     String authenticate(String name, char[] password, boolean create) throws Exception {
+        return authenticate(name,password,create,null);
+    }
+
+    String authenticate(String name, char[] password, boolean create,String guestOwner) throws Exception {
         try {
             if (name.isEmpty() || name.length() > 60 || password.length == 0 || password.length > 256)
                 throw new UserMessage("Informe o nome e a senha do perfil local.");
@@ -36,11 +40,15 @@ final class Profiles extends SQLiteOpenHelper {
                 if (password.length < 8) throw new UserMessage("Use pelo menos 8 caracteres na senha.");
                 byte[] salt = new byte[16];
                 new SecureRandom().nextBytes(salt);
-                String id = UUID.randomUUID().toString();
+                String id = guestOwner==null ? UUID.randomUUID().toString() : guestOwner;
                 ContentValues values = new ContentValues();
                 values.put("id", id); values.put("name", name); values.put("salt", salt);
                 values.put("iterations", ITERATIONS); values.put("hash", derive(password, salt, ITERATIONS));
-                try { getWritableDatabase().insertOrThrow("profiles", null, values); }
+                try {
+                    if (guestOwner==null) getWritableDatabase().insertOrThrow("profiles", null, values);
+                    else if (getWritableDatabase().update("profiles",values,"id=? AND name=''",new String[]{guestOwner})!=1)
+                        throw new UserMessage("O perfil mudou. Abra sua coleção e tente novamente.");
+                }
                 catch (SQLiteConstraintException e) { throw new UserMessage("Este nome já tem um perfil neste aparelho."); }
                 return id;
             }

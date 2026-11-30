@@ -1,3 +1,4 @@
+import { trails, albumCards, albumView, newAlbum, importAlbum } from './activities.mjs';
 import { IdentificationError } from '../identification/service.mjs';
 import { RARITY } from '../../../content/biodex-species.mjs';
 import { describeCandidate } from '../identification/description.mjs';
@@ -42,7 +43,7 @@ export function createMatcher(catalog) {
 }
 
 function emptyState() {
-  return { xp: 0, entries: new Map(), seen: new Map(), extras: new Map(), captures: new Map(), quiz: null };
+  return { album: newAlbum(), progress: {}, xp: 0, entries: new Map(), seen: new Map(), extras: new Map(), captures: new Map(), quiz: null };
 }
 
 export function createBiodex(catalog, { snapshot = [], photos } = {}) {
@@ -57,6 +58,7 @@ export function createBiodex(catalog, { snapshot = [], photos } = {}) {
   }
   const match = createMatcher(catalog);
   const sessions = new Map(snapshot.map(([id, value]) => [id, {
+    album: value.album ?? newAlbum(), progress: value.progress ?? {},
     xp: value.xp,
     entries: new Map(value.entries.filter(([key]) => byId.has(key))),
     seen: new Map(value.seen.filter(([key]) => byId.has(key))),
@@ -143,6 +145,7 @@ export function createBiodex(catalog, { snapshot = [], photos } = {}) {
       return {
         xp: value.xp, level: level(value.xp), levelXp: LEVEL_XP, xpInLevel: value.xp % LEVEL_XP,
         counts: { registered: value.entries.size, seen: value.seen.size, total: catalog.length },
+        trails, progress: value.progress, album: albumView(value.album),
         entries, activeQuiz: value.quiz ? quizView(value.quiz) : null,
         quizChoices: catalog.map(({ id, name, kingdom }) => ({ id, name, kingdom })),
         extras: [...value.extras.values()].map(extra => ({ ...extra, photoUrl: photoUrl(extra.photoId) })),
@@ -210,10 +213,29 @@ export function createBiodex(catalog, { snapshot = [], photos } = {}) {
       return false;
     },
 
-    quiz(id, { skip = false, speciesId } = {}) {
+    album(id, {number, code, join = false}) {
       const value = session(id);
+      if (code !== undefined) {
+        try { return importAlbum(value.album, code, join === true); }
+        catch (error) { fail(error.message); }
+      }
+      const index = albumCards.indexOf(number);
+      const species = catalog.find(item => item.dexNumber === number);
+      if (index < 0 || !species || (!value.entries.has(species.id) && !value.seen.has(species.id))) fail('Descubra esta carta antes de contribuir.');
+      value.album.members[value.album.member] |= 1 << index;
+      return albumView(value.album);
+    },
+
+    quiz(id, { skip = false, speciesId, trail } = {}) {
+      const value = session(id);
+      if (trail !== undefined) {
+        if (!Object.hasOwn(trails,trail)) fail('Trilha desconhecida.');
+        const number = trails[trail].stops[value.progress[trail] || 0];
+        speciesId = catalog.find(item => item.dexNumber === number)?.id;
+        if (!speciesId) fail('Trilha concluída.');
+      }
       if (speciesId !== undefined && !byId.has(speciesId)) fail('Espécie de quiz desconhecida.');
-      if (value.quiz && !skip && (speciesId === undefined || speciesId === value.quiz.speciesId)) return quizView(value.quiz);
+      if (value.quiz && !skip && (speciesId === undefined || trail === value.quiz.trail) && (speciesId === undefined || speciesId === value.quiz.speciesId)) return quizView(value.quiz);
       const pool = catalog.filter(species => !value.entries.has(species.id) && !value.seen.has(species.id) && species.id !== value.quiz?.speciesId);
       const fallback = catalog.filter(species => !value.entries.has(species.id) && !value.seen.has(species.id));
       const choices = pool.length ? pool : fallback;
@@ -222,7 +244,7 @@ export function createBiodex(catalog, { snapshot = [], photos } = {}) {
       const sameGroup = catalog.filter(other => other.id !== species.id && other.group === species.group);
       const sameKingdom = catalog.filter(other => other.id !== species.id && other.kingdom === species.kingdom && other.group !== species.group);
       const distractors = shuffle(sameGroup).concat(shuffle(sameKingdom)).slice(0, 3).map(other => other.name);
-      value.quiz = { id: randomUUID(), speciesId: species.id, featureFirst: true,
+      value.quiz = { id: randomUUID(), trail, speciesId: species.id, featureFirst: true,
         practice: value.entries.has(species.id) || value.seen.has(species.id),
         clues: 1, wrongOptions: [], options: shuffle([species.name, ...distractors]) };
       return quizView(value.quiz);
@@ -248,13 +270,15 @@ export function createBiodex(catalog, { snapshot = [], photos } = {}) {
       const earnedXp = value.entries.has(species.id) || value.seen.has(species.id) ? 0 : valueOfRound(quiz);
       value.xp += earnedXp;
       if (!value.entries.has(species.id) && !value.seen.has(species.id)) value.seen.set(species.id, { seenAt: new Date().toISOString() });
+      if (quiz.trail && trails[quiz.trail]?.stops[value.progress[quiz.trail] || 0] === species.dexNumber)
+        value.progress[quiz.trail] = (value.progress[quiz.trail] || 0) + 1;
       value.quiz = null;
-      return { correct: true, earnedXp, totalXp: value.xp, entry: entryView(value, species) };
+      return { correct: true, trail: quiz.trail, earnedXp, totalXp: value.xp, entry: entryView(value, species) };
     },
 
     snapshot() {
       return [...sessions].map(([id, value]) => [id, {
-        xp: value.xp, entries: [...value.entries], seen: [...value.seen], extras: [...value.extras], captures: [...value.captures], quiz: value.quiz,
+        progress: value.progress, album: value.album, xp: value.xp, entries: [...value.entries], seen: [...value.seen], extras: [...value.extras], captures: [...value.captures], quiz: value.quiz,
       }]);
     },
   };

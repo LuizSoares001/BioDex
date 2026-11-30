@@ -4,65 +4,56 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BioDex — Biodiversidade do Nordeste</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/game.css">
 <script src="/silhouettes.js" defer></script><script src="/app.js" defer></script>
 </head>
 <body>
-<header>
-  <button class="brand" id="open-dex" type="button" aria-label="Abrir coleção BioDex">BIO<span>DEX</span><small>NORDESTE</small></button>
-  <div class="trainer" aria-label="Seu progresso">
-    <span class="counter" title="Espécies registradas com foto"><i class="ball registered" aria-hidden="true"></i><strong id="count-registered">0</strong></span>
-    <span class="counter" title="Espécies descobertas no quiz"><i class="ball seen" aria-hidden="true"></i><strong id="count-seen">0</strong></span>
-    <span class="level"><strong id="level">Nível 1</strong><progress id="xp-bar" max="100" value="0"></progress><small id="xp">0 XP</small></span>
-  </div>
-</header>
-<p id="demo-banner" class="note" role="status" hidden>Demonstração · Sugestões de foto simuladas em sequência.</p>
+<header><div class="mast"><button class="brand" id="open-dex" aria-label="Abrir coleção BioDex"><span class="brand-icon" aria-hidden="true">✳</span>BioDex</button><span class="region">Nordeste brasileiro</span><span class="trainer"><strong id="level">Nível 1</strong><span id="xp">0 XP</span></span><button id="profile" class="secondary" hidden>Perfil</button></div></header>
+
 <p id="toast" role="status" aria-live="polite" hidden></p>
 
-<main>
+<main><button id="back" class="back" hidden>← &nbsp; Voltar à coleção</button>
   <!-- BioDex -->
   <section id="panel-entry" aria-labelledby="viewer-name" class="entry-panel" hidden>
       <div class="viewer" id="viewer">
         <span class="viewer-number" id="viewer-number">Nº 001</span>
         <span class="rarity" id="viewer-rarity"></span>
         <div class="viewer-art" id="viewer-art"></div>
-        <span class="viewer-state" id="viewer-state"></span>
+        <h1 id="viewer-name"></h1><span class="viewer-state" id="viewer-state"></span>
       </div>
-      <h1 id="viewer-name">?????</h1>
+      <p id="reward" role="status" hidden></p><button id="return-entry" class="primary">Voltar à coleção</button>
       <p class="viewer-sub" id="viewer-sub"></p>
       <div id="viewer-detail"></div>
   </section>
   <section id="panel-dex" aria-label="Coleção BioDex" class="list-col">
-      <div class="list-head">
-        <h2>BioDex do Nordeste</h2>
-        <button id="open-register" type="button" class="capture">Registrar com foto</button>
-        <label class="filter"><span class="sr">Filtrar</span>
-          <select id="filter">
-            <option value="all">Todas as espécies</option>
-            <optgroup label="Animais">
-              <option value="aquatica">Vida aquática</option><option value="aves">Aves</option><option value="mamiferos">Mamíferos</option>
-              <option value="insetos">Insetos</option><option value="repteis">Répteis</option><option value="anfibios">Anfíbios</option>
-            </optgroup>
-            <optgroup label="Plantas">
-              <option value="briofitas">Briófitas</option><option value="pteridofitas">Pteridófitas</option><option value="angiospermas">Angiospermas</option>
-            </optgroup>
-            <optgroup label="Situação">
-              <option value="registered">Registradas</option><option value="seen">Descobertas no quiz</option><option value="unknown">A descobrir</option><option value="lendario">Lendárias</option>
-            </optgroup>
-          </select>
-        </label>
-      </div>
-      <p class="list-hint">Toque numa silhueta desconhecida para adivinhar a espécie.</p>
-      <ol class="dex-list" id="dex-list" aria-label="Espécies da BioDex"></ol>
+      <div class="intro"><h1>Minha coleção</h1>
+</div>
+<div class="progress-line"><strong id="discovered"></strong><progress id="collection-progress" aria-label="Progresso da coleção"></progress></div>
+<p class="list-hint">Toque em uma silhueta para descobrir a espécie.</p>
+<div class="toolbar"><button id="filters" aria-expanded="false" aria-controls="filter-popup">☷　Filtrar</button><button id="sort" aria-label="Raridade, mais raras primeiro">Raridade ↓</button>
+<div id="filter-popup" aria-label="Filtros da coleção" hidden></div></div>
+<ol class="dex-list" id="dex-list" aria-label="Espécies da BioDex"></ol>
+<button id="open-register" class="photo-action"><span class="camera"></span> Registrar com foto</button>
   </section>
 
+  <section id="panel-exp" class="game-screen" hidden><h1>Expedições</h1>
+    <div class="map" aria-label="Escolha um destino"><button data-trail="caatinga">Caatinga</button><button data-trail="manguezal">Manguezal</button><button data-trail="litoral">Litoral</button></div>
+    <div id="mission" class="mission"></div><button id="play-trail" class="gold">Jogar desafio</button>
+  </section>
+  <section id="panel-team" class="game-screen" hidden><h1>Álbum da turma</h1><p class="team-flag">⚑　Guardiões da Caatinga</p>
+    <h2>Mamíferos do Nordeste</h2><div class="progress-line"><span id="album-progress"></span><progress id="team-meter" max="4" value="0" aria-label="Progresso do álbum"></progress></div><div id="album-book" class="book"></div>
+    <button id="contribute" class="gold">Contribuir com uma carta</button><button id="members" class="outline">Ver turma</button>
+  </section>
+  <dialog id="team-dialog"><div class="dialog-head"><h2 id="dialog-title"></h2><button id="dismiss" aria-label="Fechar">×</button></div><div id="dialog-content"></div></dialog>
   <!-- Registrar -->
   <section id="panel-register" aria-label="Registro por foto" class="register" hidden>
     <div class="card-panel">
       <span class="eyebrow">ENCONTROU UM SER VIVO?</span>
       <h2>Registrar nova espécie</h2>
       <p>Tire ou escolha uma foto. O iNaturalist sugere quem pode ser, você compara e escolhe. Se a espécie estiver na BioDex, ela é revelada com a sua foto.</p>
+      <p id="demo-banner" class="note" role="status" hidden>Demonstração · Sugestões de foto simuladas em sequência.</p>
       <p id="provider" class="note">Verificando o serviço de identificação…</p>
-      <form id="capture-form">
+      <button id="photo-connection" class="secondary" hidden>Configurar iNaturalist</button><form id="capture-form">
         <label class="drop" for="photo">
           <img id="photo-preview" alt="Prévia da foto escolhida" hidden>
           <span id="drop-text">Toque para escolher uma foto<br><small>JPEG, PNG ou WebP, até 10 MiB</small></span>
@@ -98,10 +89,10 @@
         <ol id="quiz-clues" class="clues"></ol>
         <div id="quiz-options" class="options"></div>
       </div>
-      <div class="actions"><button id="quiz-clue" class="secondary" hidden>Mais uma pista</button><span id="quiz-xp" class="note"></span></div>
+      <div class="actions"><button id="quiz-clue" class="secondary" hidden>Pedir uma pista</button><span id="quiz-xp" class="note"></span></div>
     </div>
   </section>
 </main>
-<footer>Protótipo do BioDex · Fichas em rascunho, com revisão humana pendente · Sugestões de identificação: iNaturalist; taxonomia: GBIF · <span id="storage"></span></footer>
+<nav class="tabs" aria-label="Abas do jogo"><button data-tab="dex"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 8l-3 1 3 19 5-1M10 6l-2 1 3 20h4"/><rect x="13" y="4" width="15" height="22" rx="3"/><path d="M17 18q0-7 8-8-1 8-8 8z"/></svg>Espécies</button><button data-tab="exp"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="17" r="12"/><path d="M16 2v3m5 6-3 8-8 5 4-9z"/></svg>Expedições</button><button data-tab="team"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 28V4l21 5-8 5 5 4-18-2"/></svg>Turma</button></nav><footer>Protótipo do BioDex · Fichas em rascunho, com revisão humana pendente · Sugestões de identificação: iNaturalist; taxonomia: GBIF · <span id="storage"></span></footer>
 </body>
 </html>

@@ -4,6 +4,8 @@ const assets = new Map([
   ['/', ['../app/index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['../app/app.js', 'text/javascript; charset=utf-8']],
   ['/silhouettes.js', ['../app/silhouettes.js', 'text/javascript; charset=utf-8']],
+  ['/game.css', ['../app/game.css', 'text/css; charset=utf-8']],
+  ...['map','41','36','30','37'].map(id => [`/art/${id}.webp`, [`../app/art/${id}.webp`, 'image/webp']]),
   ['/style.css', ['../app/style.css', 'text/css; charset=utf-8']],
 ]);
 

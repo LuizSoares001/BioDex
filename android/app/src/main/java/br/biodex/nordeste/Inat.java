@@ -11,7 +11,7 @@ final class Inat {
     static final String MANAGE = Remote.SITE + "/oauth/authorized_applications";
     static final String TOKEN_PAGE = Remote.SITE + "/users/api_token";
     static final String ME = "https://api.inaturalist.org/v1/users/me";
-    static final String RENEW = "Atualize o token em Perfil → Token pessoal iNaturalist.";
+    static final String RENEW = "Atualize o token em Registrar com foto → Configurar iNaturalist.";
     interface Secrets {
         JSONObject read() throws Exception;
         void write(JSONObject value) throws Exception;
@@ -90,7 +90,7 @@ final class Inat {
                 "oauth".equals(uri.getEncodedAuthority()) && "/callback".equals(uri.getEncodedPath()) && uri.getFragment() == null;
     }
     void finish(Uri uri) throws Exception {
-        if (personal) throw new UserMessage("Use Perfil → Token pessoal iNaturalist neste protótipo.");
+        if (personal) throw new UserMessage("Use Registrar com foto → Configurar iNaturalist neste protótipo.");
         JSONObject data = vault.read(), pending = data.optJSONObject("pending");
         if (!isCallback(uri) || pending == null || uri.getQueryParameters("state").size()!=1 ||
             !MessageDigest.isEqual(ascii(pending.getString("state")),ascii(uri.getQueryParameter("state"))))

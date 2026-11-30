@@ -55,7 +55,8 @@
     rodent: E(54, 60, 26, 17) + E(30, 56, 13, 11) + C(32, 44, 5) + C(40, 44, 4) + P('M18 56 L14 58 L18 60 Z') + L('M36 74 L34 82 M70 74 L72 82', 5),
     fox: E(48, 54, 22, 11) + P('M28 48 Q20 44 8 52 Q18 56 28 58 Z') + P('M24 46 L24 34 L32 44 Z M32 44 L34 32 L38 44 Z') + P('M68 52 Q90 48 96 66 Q84 70 70 60 Z') + L('M32 62 L30 82 M40 62 L40 82 M58 62 L58 82 M66 60 L68 82', 4),
     armadillo: P('M22 66 Q24 36 54 34 Q82 36 84 66 Z') + P('M22 60 L8 64 L22 68 Z') + C(18, 58, 3) + L('M84 64 L96 72', 5) + L('M30 66 L30 76 M44 66 L44 76 M62 66 L62 76 M76 66 L76 76', 5),
-    anteater: E(52, 52, 22, 15) + P('M32 46 Q20 46 4 56 Q20 54 34 58 Z') + L('M72 54 Q90 52 92 66 Q94 78 82 76', 5) + L('M38 64 L36 84 M46 66 L46 84 M60 66 L60 84 M68 62 L70 84', 4),
+    anteater: P('M5 61 C10 57 16 53 21 48 Q23 44 27 43 Q26 38 29 37 Q32 37 33 41 C42 35 47 32 57 32 C69 31 75 39 79 46 C84 53 90 52 93 46 C95 41 92 36 88 37 Q85 38 86 41 Q82 39 85 35 C91 30 98 37 97 44 C97 55 88 62 79 58 L74 55 Q72 62 68 65 L70 74 Q73 76 71 77 L64 77 L61 65 L62 59 Q56 61 51 60 L48 70 L49 76 L43 76 L42 69 L44 61 L39 63 L34 72 L35 76 L29 76 Q28 73 30 70 L34 59 L31 54 Q25 53 21 55 L9 62 Q3 65 5 61 Z'),
+
     giantanteater: E(52, 50, 22, 14) + P('M32 46 Q18 50 2 62 Q18 56 34 56 Z') + P('M70 40 Q94 36 96 52 Q92 70 72 62 Z') + L('M38 62 L36 84 M46 62 L46 84 M60 62 L60 84 M68 60 L70 84', 5),
     dolphin: P('M8 70 Q22 42 52 34 Q70 30 86 38 L96 38 L88 44 Q80 46 74 48 L66 58 L64 48 Q42 54 26 70 L30 82 L16 74 L4 80 Z') + P('M46 36 L52 22 L58 34 Z'),
     howler: L('M4 20 H96', 4) + L('M64 20 Q66 34 60 40', 5) + E(48, 52, 16, 20) + C(46, 28, 11) + P('M38 32 Q46 46 54 32 Z') + L('M38 46 L28 22 M60 44 L70 22', 5) + L('M40 70 L36 86 M54 70 L58 86', 5),
@@ -111,9 +112,25 @@
     unknown: P('M38 36 Q38 20 50 20 Q62 20 62 34 Q62 44 52 50 L52 62 H46 L46 48 Q56 42 56 34 Q56 26 50 26 Q44 26 44 36 Z') + C(49, 72, 4),
   };
 
-  window.bioDexSilhouette = key => {
+  // Cenário decorativo independente da ilustração da espécie.
+  window.bioDexLandscape = () => {
     const template = document.createElement('template');
-    template.innerHTML = `<svg viewBox="0 0 100 100" class="silhouette" aria-hidden="true" fill="currentColor">${S[key] ?? S.unknown}</svg>`;
+    template.innerHTML = `<svg class="landscape" aria-hidden="true" viewBox="0 0 400 200" preserveAspectRatio="none">
+      <circle cx="295" cy="68" r="36" fill="#f6c65e"/>
+      <path d="M0 127 Q45 104 82 114 T156 105 Q196 88 232 108 T316 103 Q357 86 400 95 V200H0Z" fill="#d5d4ae"/>
+      <path d="M0 117 Q37 124 75 139 T168 138 Q235 124 278 140 T400 123 V200H0Z" fill="#bcc6a3"/>
+      <path d="M0 158 Q46 143 100 158 T198 161 Q252 153 312 162 T400 150 V200H0Z" fill="#9da985"/>
+      <g fill="#64795e"><path d="M24 165v-22h-5q-4 0-4-5v-10q2-3 3 0v9q0 2 5 2v-19q2-5 5 0v12q5 0 5-3v-8q2-3 3 0v10q0 6-8 6v28z"/><path d="M353 165v-12h-4q-3 0-3-4v-7q1-2 2 0v6q0 2 5 2v-15q2-3 3 0v10q4 0 4-3v-5q2-2 2 0v7q0 4-6 4v17z"/></g>
+      <path d="M0 171 Q69 150 148 165 T277 172 Q345 154 400 160 V200H0Z" fill="#859677"/>
+      <g stroke="#607459" stroke-width="1.2" fill="none"><path d="m33 180 3-6 2 5 4-8m285 12 3-6 1 5 4-7m-267 9 2-4 2 3"/></g></svg>`;
+    return template.content.firstElementChild;
+  };
+  // Para uma arte exclusiva, substitua o conteúdo SVG da ficha (viewBox 0 0 100 100).
+  // Coleção, quiz e revelação consultam este mesmo mapa pelo número estável da ficha.
+  const illustrations = {};
+  window.bioDexSilhouette = (key, dexNumber) => {
+    const template = document.createElement('template');
+    template.innerHTML = `<svg viewBox="${key === 'anteater' ? '0 16 100 70' : '0 0 100 100'}" class="silhouette" aria-hidden="true" fill="currentColor">${illustrations[dexNumber] ?? S[key] ?? S.unknown}</svg>`;
     return template.content.firstElementChild;
   };
   window.bioDexSilhouetteKeys = Object.keys(S);

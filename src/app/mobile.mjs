@@ -31,6 +31,11 @@ export async function openMobile(call = connectBridge(), encode = encodePhoto) {
   const initial = await call('load');
   let snapshot = initial.state;
   let revision = initial.revision;
+  if (!snapshot[0]?.[1].album) {
+    const game = createBiodex(biodexSpecies, {snapshot});
+    if (!snapshot.length) game.start();
+    await persist(game.snapshot());
+  }
   let pendingPhoto;
   const taxonomyProvider = { async match({ scientificName, rank }) {
     const payload = await call('match', { name: scientificName, rank: rank?.toUpperCase() });
@@ -54,7 +59,8 @@ export async function openMobile(call = connectBridge(), encode = encodePhoto) {
       return result;
     }
     const parts = path.split('/');
-    if (parts[3] === 'quiz') {
+    if (parts[3] === 'album') result = game.album(id, body);
+    else if (parts[3] === 'quiz') {
       if (!parts[4]) result = game.quiz(id, body);
       else if (parts[5] === 'clue') result = game.quizClue(id, parts[4]);
       else if (parts[5] === 'answer') result = game.quizAnswer(id, parts[4], body);
@@ -87,6 +93,9 @@ export async function openMobile(call = connectBridge(), encode = encodePhoto) {
       queue = operation.catch(() => {});
       return operation;
     },
+    copyCode: code => call('copyCode',{code}),
+    openProfile: () => call('profile'),
+    openConnection: () => call('connection'),
     async choosePhoto() {
       const jpeg = await call('choose');
       return jpeg ? new Blob([Uint8Array.from(atob(jpeg), character => character.charCodeAt(0))], { type: 'image/jpeg' }) : null;

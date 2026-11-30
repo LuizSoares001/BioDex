@@ -33,22 +33,22 @@ public class ScreenTest {
         return result;
     }
     private void enter(ActivityScenario<MainActivity> screen,String name,boolean create) throws Exception {
-        String[] account={null};
+        boolean[] hasWeb={false};
         boolean[] ready={false};
         long end=SystemClock.elapsedRealtime()+10000;
-        while (!ready[0] && account[0]==null && SystemClock.elapsedRealtime()<end) {
+        while (!ready[0] && !hasWeb[0] && SystemClock.elapsedRealtime()<end) {
             screen.onActivity(app->{
                 for (View v:views(app.getWindow().getDecorView())) {
                     if (v instanceof EditText) ready[0]=true;
-                    if (v instanceof Button && ((Button)v).getText().toString().startsWith("Perfil · "))
-                        account[0]=((Button)v).getText().toString();
+                    if (v instanceof WebView) hasWeb[0]=true;
                 }
             });
-            if (!ready[0] && account[0]==null) SystemClock.sleep(100);
+            if (!ready[0] && !hasWeb[0]) SystemClock.sleep(100);
         }
-        if (account[0]!=null) {
-            tapNative(account[0]);
-            tapNative("Sair do perfil");
+        if (hasWeb[0]) {
+            until(screen,"document.querySelectorAll('.dex-row').length===104");
+            js(screen,"document.getElementById('profile').click()");
+            tapNative(create ? "Criar conta" : "Entrar");
         }
         screen.onActivity(app->{
             Button submit=null;
@@ -57,7 +57,7 @@ public class ScreenTest {
                     EditText f=(EditText)v;
                     f.setText(f.getHint().toString().startsWith("Nome") ? name : QA_PASSWORD);
                 }
-                if(v instanceof Button && ((Button)v).getText().equals(create ? "Criar perfil" : "Entrar")) submit=(Button)v;
+                if(v instanceof Button && ((Button)v).getText().equals(create ? "Criar conta" : "Entrar")) submit=(Button)v;
             }
             assertNotNull(submit); submit.performClick();
         });
@@ -134,10 +134,10 @@ public class ScreenTest {
             enter(screen,name,true);
             until(screen,"document.querySelectorAll('.dex-row').length===104");
             // O mesmo pacote de testes também pode ser executado sobre a variante OAuth.
-            org.junit.Assume.assumeTrue(js(screen,"document.getElementById('provider').textContent").contains("Token pessoal"));
+            org.junit.Assume.assumeTrue(js(screen,"document.getElementById('provider').textContent").toLowerCase(java.util.Locale.ROOT).contains("token"));
             runner.addMonitor(browser);
-            tapNative("Perfil · "+name);
-            tapNative("Token pessoal iNaturalist");
+            js(screen,"document.getElementById('open-register').click()");
+            js(screen,"document.getElementById('photo-connection').click()");
             tapNative("Abrir página do token");
             assertEquals(Inat.TOKEN_PAGE,destination.get(5,TimeUnit.SECONDS));
             tapNative("Cancelar");
@@ -165,13 +165,13 @@ public class ScreenTest {
                 for(int i=0;i<4;i++) {
                     js(screen,"document.querySelector('#quiz-options button')?.click()");
                     SystemClock.sleep(600);
-                    if("true".equals(js(screen,"+document.getElementById('count-seen').textContent===1"))) break;
+                    if("true".equals(js(screen,"document.querySelectorAll('.dex-row.seen').length===1"))) break;
                 }
-                until(screen,"+document.getElementById('count-seen').textContent===1");
+                until(screen,"document.querySelectorAll('.dex-row.seen').length===1");
             }
             try(ActivityScenario<MainActivity> reopened=launch()) {
                 if (!BuildConfig.PERSONAL_TOKEN || phase.equals("verify")) enter(reopened,name,false);
-                until(reopened,"document.querySelectorAll('.dex-row').length===104 && +document.getElementById('count-seen').textContent===1");
+                until(reopened,"document.querySelectorAll('.dex-row').length===104 && document.querySelectorAll('.dex-row.seen').length===1");
                 assertEquals("true",js(reopened,"parseInt(document.getElementById('xp').textContent)>0"));
             }
         } finally {
@@ -190,7 +190,7 @@ public class ScreenTest {
                 enter(screen,name,true);
                 openFromCollection(screen,"037");
                 until(screen,"location.hash==='#quiz' && document.getElementById('quiz-number').textContent==='Nº 037'");
-                assertEquals("true",js(screen,"document.querySelector(\".dex-row[aria-label^='Nº 037:'] svg\").outerHTML===document.querySelector('#quiz-art svg').outerHTML"));
+                assertEquals("true",js(screen,"document.querySelector(\".dex-row[aria-label^='Nº 037:'] .silhouette\").outerHTML===document.querySelector('#quiz-art svg').outerHTML"));
                 until(screen,"document.getElementById('quiz-clues').textContent.includes('colete') && [...document.querySelectorAll('#quiz-options button')].some(b=>b.textContent==='Tamanduá-mirim')");
                 js(screen,"document.getElementById('quiz-clue').click()");
                 until(screen,"document.querySelectorAll('#quiz-clues li').length===2");
@@ -199,7 +199,7 @@ public class ScreenTest {
                 openFromCollection(screen,"037");
                 until(screen,"document.querySelectorAll('#quiz-clues li').length===2 && location.hash==='#quiz'");
                 js(screen,"[...document.querySelectorAll('#quiz-options button')].find(b=>b.textContent==='Tamanduá-mirim').click()");
-                until(screen,"+document.getElementById('count-seen').textContent===1");
+                until(screen,"document.querySelectorAll('.dex-row.seen').length===1");
                 until(screen,"location.hash==='#entry' && document.getElementById('viewer-name').textContent==='Tamanduá-mirim'");
                 js(screen,"document.getElementById('open-dex').click()");
                 openFromCollection(screen,"037");
@@ -223,13 +223,39 @@ public class ScreenTest {
                 openFromCollection(screen,"015");
                 until(screen,"document.getElementById('quiz-clues').textContent.includes('peito amarelo')");
                 js(screen,"[...document.querySelectorAll('#quiz-options button')].find(b=>b.textContent==='Bem-te-vi').click()");
-                until(screen,"+document.getElementById('count-seen').textContent===1");
+                until(screen,"document.querySelectorAll('.dex-row.seen').length===1");
             }
             try(ActivityScenario<MainActivity> screen=launch()) {
-                until(screen,"location.hash==='#dex' && +document.getElementById('count-seen').textContent===1");
+                until(screen,"location.hash==='#dex' && document.querySelectorAll('.dex-row.seen').length===1");
                 assertTrue(js(screen,"document.getElementById('xp').textContent").contains("10 XP"));
-                assertTrue(js(screen,"document.getElementById('provider').textContent").contains("Token pessoal"));
+                assertTrue(js(screen,"document.getElementById('provider').textContent").toLowerCase(java.util.Locale.ROOT).contains("token"));
             } finally { db.delete(db.deviceProfile()); }
+        }
+    }
+
+    @Test public void guestCanCreateAccountAndReturnToGuestCollection() throws Exception {
+        Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        org.junit.Assume.assumeTrue(ctx.getPackageName().endsWith(".qa"));
+        String name="Colecao-"+UUID.randomUUID();
+        try(Profiles db=new Profiles(ctx)) {
+            String guest=db.deviceProfile();
+            ctx.getSharedPreferences("entrada",Context.MODE_PRIVATE).edit().putString("perfil",guest).commit();
+            try(ActivityScenario<MainActivity> screen=launch()) {
+                openFromCollection(screen,"037");
+                until(screen,"location.hash==='#quiz'");
+                js(screen,"[...document.querySelectorAll('#quiz-options button')].find(b=>b.textContent==='Tamanduá-mirim').click()");
+                until(screen,"location.hash==='#entry'");press(screen,"#return-entry");
+                press(screen,"#profile");tapNative("Continuar sem conta");
+                press(screen,"#profile");tapNative("Entrar");tapNative("Voltar à coleção");
+                until(screen,"location.hash==='#dex' && document.querySelectorAll('.dex-row.seen').length===1");
+                enter(screen,name,true);
+                until(screen,"location.hash==='#dex' && document.querySelectorAll('.dex-row.seen').length===1");
+                assertEquals(guest,db.authenticate(name,QA_PASSWORD.toCharArray(),false));
+                press(screen,"#profile");tapNative("Sair do perfil");
+                until(screen,"location.hash==='#dex' && document.querySelectorAll('.dex-row').length===104 && document.querySelectorAll('.dex-row.seen').length===0");
+                enter(screen,name,false);
+                until(screen,"document.querySelectorAll('.dex-row.seen').length===1");
+            } finally {db.delete(guest);}
         }
     }
 
@@ -254,7 +280,7 @@ public class ScreenTest {
                     assertTrue(js(screen,"document.getElementById('quiz-clues').textContent").contains("Onde vive"));
                 }
                 try(ActivityScenario<MainActivity> screen=launch()) {
-                    until(screen,"document.getElementById('provider').textContent.includes('Token pessoal validado') && document.getElementById('xp').textContent.startsWith('42 XP') && +document.getElementById('count-registered').textContent===1");
+                    until(screen,"document.getElementById('provider').textContent.includes('Token pessoal validado') && document.getElementById('xp').textContent.startsWith('42 XP') && document.querySelectorAll('.dex-row.registered').length===1");
                     openFromCollection(screen,"015");
                     until(screen,"location.hash==='#entry' && document.getElementById('viewer-state').textContent==='REGISTRADA' && document.getElementById('viewer-name').textContent==='Bem-te-vi'");
                     assertArrayEquals(new byte[]{1,2,3},db.photo(owner,photoId));
@@ -276,6 +302,84 @@ public class ScreenTest {
         } finally { runner.runOnMainSync(app::finish); runner.waitForIdleSync(); }
     }
 
+    private void press(ActivityScenario<MainActivity> screen,String selector) throws Exception {
+        String target="document.querySelector("+org.json.JSONObject.quote(selector)+")";
+        until(screen,target+" && "+target+".getClientRects().length>0 && !"+target+".disabled");
+        js(screen,target+".click()");
+    }
+    @Test public void threeTabsAndAlbum() throws Exception {
+        String name="Trilha-"+UUID.randomUUID();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        try(ActivityScenario<MainActivity> screen=launch()) {
+            enter(screen,name,true);
+            until(screen,"document.querySelectorAll('.dex-row').length===104");
+            for (String label:new String[]{"Animais","Plantas"}) {
+                String[] keys=label.equals("Animais") ? new String[]{"all-group","aquatica","aves","mamiferos","insetos","repteis","anfibios"} :
+                    new String[]{"all-group","briofitas","pteridofitas","angiospermas"};
+                for (String key:keys) {
+                    press(screen,"#filters"); press(screen,"[data-choice="+label+"]");
+                    press(screen,"[data-choice="+key+"]"); until(screen,"document.querySelectorAll('.dex-row').length>0 && document.querySelectorAll('.dex-row').length<104");
+                }
+            }
+            press(screen,"#filters");press(screen,".clear");press(screen,"[data-choice=seen]");
+            until(screen,"document.querySelector('.empty-list')!==null");press(screen,"[data-choice=seen]");
+            press(screen,"[data-choice=registered]");press(screen,"[data-choice=registered]");
+            press(screen,"[data-choice=unknown]");press(screen,".clear");press(screen,"#filters");
+            press(screen,"#sort");until(screen,"document.querySelector('.rarity-heading').textContent==='Comuns'");
+            press(screen,"#sort");until(screen,"document.querySelector('.rarity-heading').textContent==='Lendárias'");
+            press(screen,"[data-tab=team]");press(screen,"#contribute");press(screen,"#dialog-content .gold");
+            until(screen,"location.hash==='#dex' && document.querySelectorAll('.dex-row .art:not(.mamiferos)').length===0");
+            press(screen,"[data-tab=exp]");
+            String[][] answers={{"Tamanduá-mirim","Mandacaru","Tatu-peba"},{"Caranguejo-uçá","Ostra-do-mangue","Garça-branca-grande"},{"Cavalo-marinho","Polvo","Tubarão-lixa"}};
+            int i=0;
+            for(String trail:new String[]{"caatinga","manguezal","litoral"}) {
+                press(screen,"[data-trail="+trail+"]");
+                for(String correct:answers[i++]) {
+                    press(screen,"#play-trail");until(screen,"location.hash==='#quiz'");
+                    js(screen,"[...document.querySelectorAll('#quiz-options button')].find(b=>b.textContent==="+org.json.JSONObject.quote(correct)+").click()");
+                    until(screen,"location.hash==='#entry' && document.querySelector('#viewer-detail .gold')!==null");
+                    press(screen,"#viewer-detail .gold");
+                }
+                until(screen,"document.getElementById('mission').textContent.includes('Trilha concluída')");
+                press(screen,"#play-trail");until(screen,"location.hash==='#dex'");press(screen,"[data-tab=exp]");
+            }
+            press(screen,"[data-tab=team]");press(screen,"#contribute");press(screen,".pick-card");
+            until(screen,"document.querySelectorAll('.slot.filled').length===1");press(screen,"#members");
+            press(screen,"#dialog-content .outline");press(screen,"#dialog-content .gold");
+            until(screen,"document.getElementById('dialog-content').textContent.includes('Código da turma inválido')");
+            js(screen,"document.querySelector('#dialog-content textarea:not([readonly])').value=document.querySelector('#dialog-content textarea[readonly]').value");
+            press(screen,"#dialog-content .gold");until(screen,"document.getElementById('toast').textContent.includes('Álbum atualizado')");
+            press(screen,"#dismiss");
+            screen.onActivity(MainActivity::onBackPressed);until(screen,"location.hash==='#dex'");
+        } finally {try(Profiles db=new Profiles(context)){db.delete(db.authenticate(name,QA_PASSWORD.toCharArray(),false));}}
+    }
+    @Test public void twoPlayersExchangeAlbumOnDevice() throws Exception {
+        String first="AlbumA-"+UUID.randomUUID(), second="AlbumB-"+UUID.randomUUID();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        try(ActivityScenario<MainActivity> screen=launch()) {
+            enter(screen,first,true);openFromCollection(screen,"037");
+            until(screen,"location.hash==='#quiz' && document.querySelectorAll('#quiz-options button').length===4");
+            js(screen,"[...document.querySelectorAll('#quiz-options button')].find(b=>b.textContent==='Tamanduá-mirim').click()");
+            until(screen,"location.hash==='#entry'");press(screen,"[data-tab=team]");press(screen,"#contribute");press(screen,".pick-card");
+            until(screen,"document.querySelector('.slot.filled')!==null");press(screen,"#members");
+            String invite=js(screen,"document.querySelector('#dialog-content textarea').value");
+            press(screen,"#dismiss");enter(screen,second,true);
+            until(screen,"document.querySelectorAll('.dex-row').length===104");press(screen,"[data-tab=team]");press(screen,"#members");
+            js(screen,"document.querySelector('#dialog-content textarea:not([readonly])').value="+invite);
+            press(screen,"#dialog-content .gold");until(screen,"document.getElementById('dialog-title').textContent==='Entrar nessa turma?'");
+            press(screen,"#dialog-content .outline");
+            js(screen,"document.querySelector('#dialog-content textarea:not([readonly])').value="+invite);
+            press(screen,"#dialog-content .gold");until(screen,"document.getElementById('dialog-title').textContent==='Entrar nessa turma?'");
+            press(screen,"#dialog-content .gold");until(screen,"document.querySelectorAll('.members li').length===2");
+            press(screen,"#dismiss");until(screen,"document.querySelectorAll('.slot.filled').length===1");
+            assertTrue(js(screen,"document.getElementById('album-book').textContent").contains("Tamanduá-mirim"));
+            assertEquals("true",js(screen,"document.querySelectorAll('.dex-row.seen').length===0"));
+        } finally {try(Profiles db=new Profiles(context)){
+            for(String n:new String[]{first,second}) {
+                try { db.delete(db.authenticate(n,QA_PASSWORD.toCharArray(),false)); } catch(UserMessage missing) { /* Perfil ainda não criado. */ }
+            }
+        }}
+    }
     @Test public void systemPhotoResultsReachPreview() throws Exception {
         org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 29);
         android.app.Instrumentation runner=InstrumentationRegistry.getInstrumentation();
@@ -326,7 +430,7 @@ public class ScreenTest {
                 }
                 assertEquals(2,returns.get());
                 // Reproduzir um perfil cujo token já estava salvo na versão anterior.
-                if (js(screen,"document.getElementById('provider').textContent").contains("Token pessoal")) {
+                if (js(screen,"document.getElementById('provider').textContent").toLowerCase(java.util.Locale.ROOT).contains("token")) {
                     try (Profiles db=new Profiles(ctx)) {
                         String owner=db.authenticate(name,QA_PASSWORD.toCharArray(),false);
                         Vault testVault=new Vault(db,owner);
@@ -345,8 +449,14 @@ public class ScreenTest {
                                 "window.BioDexAndroid=fixtureBridge;window.BioDexAndroid===fixtureBridge"));
                             js(screen,"document.getElementById('identify').click()");
                             until(screen,"document.querySelectorAll('.candidate-description').length===2");
-                            assertEquals("true",js(screen,"document.querySelector('.candidate').textContent.includes('Habitat da ficha') && document.querySelector('.candidate').textContent.includes('NA BIODEX')"));
-                            assertEquals("true",js(screen,"document.querySelectorAll('.candidate')[1].textContent.includes('Gênero · Mamíferos') && document.querySelectorAll('.candidate')[1].textContent.includes('FORA DA BIODEX')"));
+                            assertEquals("true",js(screen,"document.querySelector('.candidate').textContent.includes('Habitat da ficha') && document.querySelector('.candidate').textContent.includes('Na BioDex')"));
+                            assertEquals("true",js(screen,"document.querySelectorAll('.candidate')[1].textContent.includes('Gênero · Mamíferos') && document.querySelectorAll('.candidate')[1].textContent.includes('Fora da BioDex')"));
+                            js(screen,"document.querySelector('#discard').click()");
+                            until(screen,"document.getElementById('candidates-panel').hidden");
+                            press(screen,"#identify");until(screen,"!document.getElementById('candidates-panel').hidden");
+                            press(screen,".candidate input");press(screen,"#confirm");
+                            until(screen,"document.getElementById('reveal').textContent.includes('Bem-te-vi')");
+                            press(screen,"#reveal button");until(screen,"location.hash==='#entry'");
                         } finally { testVault.clear(); }
                     }
                 }

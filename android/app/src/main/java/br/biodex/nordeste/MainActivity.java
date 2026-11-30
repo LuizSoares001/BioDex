@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
     private boolean inBrowser;
     private LinearLayout page;
     private TextView loginStatus;
+    private boolean accountForm, submitting;
     private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
     private static String explanation(Exception e) {
         return e instanceof UserMessage ? e.getMessage() : "Não foi possível concluir a ação. Tente novamente.";
@@ -35,8 +36,8 @@ public final class MainActivity extends Activity {
         profiles=new Profiles(getApplicationContext());
         picker=new PhotoPicker(this);
         receive(getIntent());
-        if (BuildConfig.PERSONAL_TOKEN && callback==null) startPersonal();
-        else login();
+        if (callback==null) startCollection();
+        else accountForm(false,null);
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -82,7 +83,8 @@ public final class MainActivity extends Activity {
         page=column(); page.setFitsSystemWindows(true); page.setBackgroundColor(Color.rgb(239,243,237)); setContentView(page);
     }
     private SharedPreferences launchPrefs() { return getSharedPreferences("entrada", MODE_PRIVATE); }
-    private void startPersonal() {
+    private void startCollection() {
+        accountForm=false;
         root();
         page.addView(label("Abrindo BioDex…",20));
         worker.execute(()->{
@@ -90,21 +92,22 @@ public final class MainActivity extends Activity {
                 String owner=launchPrefs().getString("perfil",null);
                 String name=profiles.profileName(owner);
                 if (name!=null) openOnScreen(owner,name);
-                else if (!profiles.hasProfiles()) openOnScreen(profiles.deviceProfile(),"");
-                else runOnUiThread(()->{if (!isDestroyed() && !isFinishing()) login();});
+                else openOnScreen(profiles.deviceProfile(),"");
             } catch (RuntimeException e) {
-                runOnUiThread(()->{if (!isDestroyed() && !isFinishing()) {login(); message(explanation(e));}});
+                runOnUiThread(()->{if (!isDestroyed() && !isFinishing()) {message(explanation(e)); page.addView(button("Tentar novamente",this::startCollection));}});
             }
         });
     }
     private void openOnScreen(String owner,String name) {
         runOnUiThread(()->{if (!isDestroyed() && !isFinishing() && current==null) open(owner,name);});
     }
-    private void login() {
+    private void accountForm(boolean create,String guestOwner) {
+        closeSession();
+        accountForm=true;
         root();
         ScrollView scroll=new ScrollView(this); page.addView(scroll);
         LinearLayout fields=column(); fields.setPadding(dp(24),dp(44),dp(24),dp(20)); scroll.addView(fields);
-        fields.addView(label("BioDex Nordeste",32)); fields.addView(label("Perfil neste aparelho",21));
+        fields.addView(label("BioDex Nordeste",32)); fields.addView(label(create ? "Criar conta neste aparelho" : "Entrar na conta",21));
         EditText name=new EditText(this), password=new EditText(this);
         name.setSingleLine(); name.setHint("Nome do perfil BioDex"); name.setSaveEnabled(false);
         password.setSingleLine(); password.setHint("Senha local");
@@ -112,46 +115,37 @@ public final class MainActivity extends Activity {
         password.setSaveEnabled(false);
         fields.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         fields.addView(name); fields.addView(password);
-        Button enter=button("Entrar",()->{}), create=button("Criar perfil",()->{});
-        fields.addView(enter); fields.addView(create);
-        if (BuildConfig.PERSONAL_TOKEN && callback==null) {
-            fields.addView(label("Entre uma vez para retomar sua coleção. Você também pode jogar em um perfil separado neste aparelho.",16));
-            fields.addView(button("Jogar sem login",()->{
-                worker.execute(()->{
-                    try { openOnScreen(profiles.deviceProfile(),""); }
-                    catch (RuntimeException e) { runOnUiThread(()->message(explanation(e))); }
-                });
-            }));
-        }
+        Button submit=button(create ? "Criar conta" : "Entrar",()->{});
+        fields.addView(submit);
+        if (guestOwner!=null && create) fields.addView(label("Sua coleção atual ficará nesta conta.",16));
+        Button cancel=button("Voltar à coleção",()->{callback=null;startCollection();});
+        fields.addView(cancel);
         loginStatus=label(callback==null ? "" : "Entre no perfil que iniciou a conexão com o iNaturalist.",16);
         fields.addView(loginStatus);
         fields.addView(label("O progresso e as fotos ficam neste aparelho. Desinstalar o BioDex ou perder o aparelho pode apagar sua coleção definitivamente. Guarde sua senha local.",15));
-        View.OnClickListener submit=v->{
-            enter.setEnabled(false); create.setEnabled(false);
+        submit.setOnClickListener(v->{
+            submitting=true; submit.setEnabled(false); cancel.setEnabled(false);
             String username=name.getText().toString().trim();
             char[] secret=new char[password.length()]; password.getText().getChars(0,secret.length,secret,0);
             password.setText(""); loginStatus.setText(R.string.opening_profile);
             ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(password.getWindowToken(),0);
             worker.execute(()->{
                 try {
-                    String owner=profiles.authenticate(username,secret,v==create);
+                    String owner=profiles.authenticate(username,secret,create,guestOwner);
                     openOnScreen(owner,username);
                 } catch(Exception e) {
-                    runOnUiThread(()->{enter.setEnabled(true); create.setEnabled(true); loginStatus.setText(explanation(e));});
+                    runOnUiThread(()->{submitting=false; submit.setEnabled(true); cancel.setEnabled(true); loginStatus.setText(explanation(e));});
                 }
             });
-        };
-        enter.setOnClickListener(submit); create.setOnClickListener(submit);
+        });
     }
     private void open(String owner,String name) {
-        if (BuildConfig.PERSONAL_TOKEN) launchPrefs().edit().putString("perfil",owner).apply();
-        if (name.isEmpty()) name="Neste aparelho";
+        launchPrefs().edit().putString("perfil",owner).apply();
+        accountForm=false; submitting=false;
         root();
         WebView web=new WebView(this);
         Session session=new Session(owner,name,web);
         current=session;
-        Button account=button("Perfil · "+name,()->account(session));
-        page.addView(account,new LinearLayout.LayoutParams(-1,dp(44)));
         page.addView(web,new LinearLayout.LayoutParams(-1,0,1));
         WebSettings settings=web.getSettings();
         settings.setJavaScriptEnabled(true); settings.setAllowFileAccess(false); settings.setAllowContentAccess(false);
@@ -165,12 +159,17 @@ public final class MainActivity extends Activity {
     }
     private void account(Session s) {
         s.job(()->s.inat.linked(),linked->{
-            String[] actions={linked ? "Desconectar iNaturalist" : "Conectar iNaturalist","Gerenciar autorizações no iNaturalist","Sair do perfil","Excluir perfil neste aparelho"};
+            String[] actions={linked ? "Desconectar iNaturalist" : "Conectar iNaturalist","Gerenciar autorizações no iNaturalist",s.guest ? "Continuar sem conta" : "Sair do perfil","Excluir perfil neste aparelho","Entrar","Criar conta"};
             if (BuildConfig.PERSONAL_TOKEN) {
                 actions[0]="Token pessoal iNaturalist";
                 actions[1]="Remover token deste perfil";
             }
-            new AlertDialog.Builder(this).setTitle(s.name).setItems(actions,(d,i)->{
+            int[] order=s.guest ? new int[]{5,4,2,0,1,3} : new int[]{4,5,2,0,1,3};
+            String[] labels=new String[order.length];
+            for(int index=0;index<order.length;index++) labels[index]=actions[order[index]];
+            new AlertDialog.Builder(this).setTitle(s.name).setItems(labels,(d,index)->{
+                int i=order[index];
+                if(i==4 || i==5) {accountForm(i==5,s.guest ? s.owner : null); return;}
                 if(i==0 && BuildConfig.PERSONAL_TOKEN) personalToken(s,linked);
                 else if(i==1 && BuildConfig.PERSONAL_TOKEN) s.job(()->{s.inat.disconnect();return null;},value->{
                     s.refreshProvider(); message("Token removido deste perfil.");
@@ -184,7 +183,7 @@ public final class MainActivity extends Activity {
                         inBrowser=browse(url);
                     })).show();
                 else if(i==1) browse(Inat.MANAGE);
-                else if(i==2) logout();
+                else if(i==2 && !s.guest) logout();
                 else if(i==3) new AlertDialog.Builder(this).setTitle("Excluir "+s.name+"?")
                     .setMessage("A coleção, as fotos, o XP e o vínculo iNaturalist deste perfil serão apagados definitivamente deste aparelho.")
                     .setNegativeButton("Cancelar",null).setPositiveButton("Excluir perfil",(dialog,which)->s.job(()->{
@@ -225,14 +224,13 @@ public final class MainActivity extends Activity {
         catch(ActivityNotFoundException e) { message("Instale ou habilite um navegador para abrir o iNaturalist."); return false; }
     }
     @Override public void onBackPressed() {
+        if (accountForm) {if (!submitting) {callback=null;startCollection();} return;}
         Session session=current;
         if (session!=null) {
-            String url=session.web.getUrl();
-            String panel=url==null ? null : Uri.parse(url).getFragment();
-            if ("quiz".equals(panel) || "entry".equals(panel) || "register".equals(panel)) {
-                session.web.evaluateJavascript("document.getElementById('open-dex').click()",null);
-                return;
-            }
+            session.web.evaluateJavascript("window.bioDexBack ? window.bioDexBack() : false",value->{
+                if(current==session && !"true".equals(value)) super.onBackPressed();
+            });
+            return;
         }
         super.onBackPressed();
     }
@@ -241,7 +239,7 @@ public final class MainActivity extends Activity {
         launchPrefs().edit().remove("perfil").apply();
         closeSession();
         callback=null; inBrowser=false;
-        login();
+        startCollection();
     }
     private void closeSession() {
         Session s=current;
@@ -265,11 +263,12 @@ public final class MainActivity extends Activity {
     interface Done<T> { void accept(T value); }
     public final class Session {
         final String owner,name;
+        final boolean guest;
         final WebView web;
         final Remote remote=new Remote();
         final Inat inat;
         Session(String owner,String name,WebView web) {
-            this.owner=owner; this.name=name; this.web=web;
+            this.owner=owner; this.guest=name.isEmpty(); this.name=guest ? "Neste aparelho" : name; this.web=web;
             inat=new Inat(new Vault(profiles,owner),remote,BuildConfig.CLIENT_ID,BuildConfig.VISION_APPROVED,BuildConfig.PERSONAL_TOKEN);
         }
         <T> void job(Callable<T> task,Done<T> done) {
@@ -291,6 +290,16 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void call(int id,String action,String raw) {
             if(current!=this) return;
+            if ("profile".equals(action) || "connection".equals(action)) {
+                runOnUiThread(()->{
+                    if(current!=this) return;
+                    if ("connection".equals(action) && BuildConfig.PERSONAL_TOKEN)
+                        job(()->inat.linked(),linked->personalToken(this,linked));
+                    else account(this);
+                    reply(id,true,null);
+                });
+                return;
+            }
             if ("choose".equals(action)) { runOnUiThread(()->{if(current==this) picker.choose(this,id);}); return; }
             worker.execute(()->{
                 if(current!=this) return;
@@ -298,6 +307,11 @@ public final class MainActivity extends Activity {
                     JSONObject args=new JSONObject(raw);
                     Object result;
                     switch(action) {
+                        case "copyCode":
+                            String code=args.getString("code");
+                            if (!code.matches("BDX1-[0-9a-f]{8}(-[0-9a-f]{9}){1,128}")) throw new UserMessage("Código inválido.");
+                            ((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Turma BioDex",code));
+                            result=true; break;
                         case "load": result=profiles.load(owner); break;
                         case "save": result=profiles.save(owner,args); break;
                         case "health": result=inat.health(); break;

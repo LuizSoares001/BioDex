@@ -12,8 +12,8 @@ android {
         applicationId 'br.biodex.nordeste'
         minSdk 28
         targetSdk 35
-        versionCode 7
-        versionName '0.1.6'
+        versionCode 10
+        versionName '0.2.1'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         buildConfigField 'String', 'CLIENT_ID', '"' + clientId + '"'
         buildConfigField 'boolean', 'VISION_APPROVED', vision
@@ -53,10 +53,10 @@ dependencies {
 // Copiar somente os recursos distribuíveis. Nunca incluir a raiz do repositório.
 def webAssets = tasks.register('prepareBioDexAssets', Sync) {
     into layout.buildDirectory.dir('generated/biodexAssets')
-    from('../../src/app') { include 'app.js', 'index.html', 'silhouettes.js', 'style.css' }
+    from('../../src/app') { include 'app.js', 'index.html', 'silhouettes.js', 'style.css', 'game.css', 'art/*.webp' }
     from('../..') {
         include 'src/app/mobile.mjs', 'content/biodex-species.mjs', 'content/plants-northeast.mjs',
-                'src/modules/collection/biodex.mjs', 'src/modules/identification/service.mjs',
+                'src/modules/collection/biodex.mjs', 'src/modules/collection/activities.mjs', 'src/modules/identification/service.mjs',
                 'src/modules/identification/pipeline.mjs', 'src/modules/identification/description.mjs', 'src/modules/taxonomy/service.mjs',
                 'src/server/integrations/gbif/client.mjs', 'src/server/integrations/http.mjs'
     }

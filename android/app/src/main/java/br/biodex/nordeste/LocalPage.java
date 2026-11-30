@@ -40,7 +40,7 @@ final class LocalPage extends WebViewClient {
                 if (photo==null) return missing();
                 input=new ByteArrayInputStream(photo); mime="image/jpeg";
             } else {
-                mime=path.endsWith(".html") ? "text/html" : path.endsWith(".css") ? "text/css" :
+                mime=path.endsWith(".webp") ? "image/webp" : path.endsWith(".html") ? "text/html" : path.endsWith(".css") ? "text/css" :
                         path.endsWith(".js") || path.endsWith(".mjs") ? "application/javascript" : null;
                 if (mime==null) return missing();
                 input=context.getAssets().open(path.substring(1));
