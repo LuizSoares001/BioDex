@@ -12,6 +12,7 @@ const queue = [
 ];
 let next = 0;
 const provider = {
+  simulated: true,
   identify: async () => {
     const [name, common] = queue[next++ % queue.length];
     return { source: 'demo', candidates: [

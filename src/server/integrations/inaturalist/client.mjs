@@ -21,7 +21,7 @@ export function createINaturalistClient({ token, fetcher = fetch } = {}) {
         }
         return {
           source: 'inaturalist', externalId: String(item.taxon.id), scientificName: item.taxon.name,
-          commonName: item.taxon.preferred_common_name ?? null, rank: item.taxon.rank ?? null,
+          commonName: item.taxon.preferred_common_name ?? null, rank: item.taxon.rank ?? null, iconicTaxon: item.taxon.iconic_taxon_name ?? null,
           score: item.score, sourceType: item.source_type, sourceDetails: item.source_details ?? null,
           url: `https://www.inaturalist.org/taxa/${item.taxon.id}`, state: 'ai_suggestion',
         };

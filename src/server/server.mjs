@@ -31,7 +31,7 @@ export function createServer({ provider, taxonomyProvider = createGbifClient(), 
       const path = new URL(request.url, 'http://localhost').pathname;
       if (await serveStatic(request, response, path)) return;
       if (path === '/api/health' && request.method === 'GET') {
-        return json(response, 200, { status: 'ok', identification: provider ? 'configured' : 'not_configured' });
+        return json(response, 200, { status: 'ok', identification: provider?.simulated ? 'simulated' : provider ? 'configured' : 'not_configured' });
       }
       const dexResult = await biodexRoute({ request, path, biodex, provider, photos, readBody, readJson });
       if (dexResult) {

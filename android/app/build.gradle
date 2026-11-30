@@ -1,0 +1,65 @@
+plugins { id 'com.android.application' version '8.8.2' }
+
+def clientId = providers.gradleProperty('inatClientId').orElse('').get()
+if (!(clientId ==~ /[a-zA-Z0-9_-]{0,200}/)) throw new GradleException('client_id público inválido')
+def vision = providers.gradleProperty('inatVisionApproved').orElse('false').get()
+if (!(vision in ['true', 'false'])) throw new GradleException('Verifique a configuração do iNaturalist')
+
+android {
+    namespace 'br.biodex.nordeste'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'br.biodex.nordeste'
+        minSdk 28
+        targetSdk 35
+        versionCode 10
+        versionName '0.2.1'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        buildConfigField 'String', 'CLIENT_ID', '"' + clientId + '"'
+        buildConfigField 'boolean', 'VISION_APPROVED', vision
+        buildConfigField 'boolean', 'PERSONAL_TOKEN', 'false'
+    }
+    buildFeatures { buildConfig true }
+    testBuildType providers.gradleProperty('testBuildType').orElse('debug').get()
+    buildTypes {
+        pilot {
+            initWith release
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+            debuggable false
+        }
+        personal {
+            initWith pilot
+            matchingFallbacks = ['release']
+            buildConfigField 'boolean', 'PERSONAL_TOKEN', 'true'
+        }
+        personalQa {
+            initWith personal
+            applicationIdSuffix '.qa'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+}
+
+// Copiar somente os recursos distribuíveis. Nunca incluir a raiz do repositório.
+def webAssets = tasks.register('prepareBioDexAssets', Sync) {
+    into layout.buildDirectory.dir('generated/biodexAssets')
+    from('../../src/app') { include 'app.js', 'index.html', 'silhouettes.js', 'style.css', 'game.css', 'art/*.webp' }
+    from('../..') {
+        include 'src/app/mobile.mjs', 'src/app/tutorial.mjs', 'content/biodex-species.mjs', 'content/plants-northeast.mjs',
+                'src/modules/collection/biodex.mjs', 'src/modules/collection/activities.mjs', 'src/modules/identification/service.mjs',
+                'src/modules/identification/pipeline.mjs', 'src/modules/identification/description.mjs', 'src/modules/taxonomy/service.mjs',
+                'src/server/integrations/gbif/client.mjs', 'src/server/integrations/http.mjs'
+    }
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/biodexAssets'))
+tasks.named('preBuild').configure { dependsOn webAssets }

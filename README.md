@@ -12,6 +12,8 @@ As regras completas e os itens ainda pendentes de confirmação estão em AGENTS
 
 ## Estado atual (27/11/2026)
 
+**Piloto Android.** O projeto em `android/` empacota as telas, o catálogo de 104 espécies e o quiz para uso no aparelho. O APK guarda perfis, coleção e XP localmente. A identificação por foto requer cadastro OAuth e confirmação de acesso ao reconhecimento visual para a BioDex. As instruções de instalação, compilação e configuração estão no [guia Android](docs/architecture-v7.md).
+
 Há um protótipo executável no estilo Pokédex, sem dependências npm. Ele tem 104 espécies do Nordeste, registro por foto com o iNaturalist (e GBIF) e um quiz. Contexto completo, decisões e pendências: [docs/handoff-v1.md](docs/handoff-v1.md).
 
 Requisito: Node.js 22 ou mais novo.

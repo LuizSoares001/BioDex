@@ -4,6 +4,7 @@ import { isPhotoId } from '../../modules/collection/photo-store.mjs';
 const ROUTES = [
   ['POST', /^\/api\/biodex\/sessions$/, 'start'],
   ['GET', /^\/api\/biodex$/, 'dex'],
+  ['POST', /^\/api\/biodex\/album$/, 'album'],
   ['POST', /^\/api\/biodex\/captures$/, 'capture'],
   ['POST', /^\/api\/biodex\/captures\/([^/]+)\/confirm$/, 'confirm'],
   ['GET', /^\/api\/biodex\/photos\/([^/]+)$/, 'photo'],
@@ -32,6 +33,7 @@ export async function biodexRoute({ request, path, biodex, provider, photos, rea
   const sessionId = request.headers['x-biodex-session'];
   if (typeof sessionId !== 'string') throw new IdentificationError('SESSION_REQUIRED', 'Informe X-BioDex-Session.', 401);
   if (name === 'dex') return { status: 200, body: biodex.dex(sessionId) };
+  if (name === 'album') return { status: 200, body: biodex.album(sessionId, await readJson(request)) };
   if (name === 'capture') {
     biodex.dex(sessionId); // valida a sessão antes de enviar a foto a um serviço externo
     const bytes = await readBody(request, MAX_IMAGE_BYTES);
