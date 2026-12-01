@@ -128,9 +128,19 @@
   // Para uma arte exclusiva, substitua o conteúdo SVG da ficha (viewBox 0 0 100 100).
   // Coleção, quiz e revelação consultam este mesmo mapa pelo número estável da ficha.
   const illustrations = {};
+  // Silhuetas desenhadas por espécie (art/silhueta-NNN.webp, fundo transparente).
+  // A imagem vira máscara, então a cor continua vindo de currentColor, como nas vetoriais.
+  const photoSilhouettes = new Set(Array.from({ length: 104 }, (_, i) => i + 1));
+  let maskCount = 0;
+  const photoSilhouette = dexNumber => {
+    const id = `bdx-sil-${dexNumber}-${++maskCount}`;
+    const file = `/art/silhueta-${String(dexNumber).padStart(3, '0')}.webp`;
+    return `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><image href="${file}" x="0" y="0" width="100" height="100"/></mask><rect width="100" height="100" fill="currentColor" mask="url(#${id})"/>`;
+  };
   window.bioDexSilhouette = (key, dexNumber) => {
     const template = document.createElement('template');
-    template.innerHTML = `<svg viewBox="${key === 'anteater' ? '0 16 100 70' : '0 0 100 100'}" class="silhouette" aria-hidden="true" fill="currentColor">${illustrations[dexNumber] ?? S[key] ?? S.unknown}</svg>`;
+    const photo = photoSilhouettes.has(dexNumber);
+    template.innerHTML = `<svg viewBox="${key === 'anteater' && !photo ? '0 16 100 70' : '0 0 100 100'}" class="silhouette" aria-hidden="true" fill="currentColor">${photo ? photoSilhouette(dexNumber) : illustrations[dexNumber] ?? S[key] ?? S.unknown}</svg>`;
     return template.content.firstElementChild;
   };
   window.bioDexSilhouetteKeys = Object.keys(S);

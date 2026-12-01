@@ -6,6 +6,7 @@ const assets = new Map([
   ['/silhouettes.js', ['../app/silhouettes.js', 'text/javascript; charset=utf-8']],
   ['/game.css', ['../app/game.css', 'text/css; charset=utf-8']],
   ...['map','41','36','30','37'].map(id => [`/art/${id}.webp`, [`../app/art/${id}.webp`, 'image/webp']]),
+  ...Array.from({ length: 104 }, (_, i) => i + 1).map(n => `silhueta-${String(n).padStart(3, '0')}`).map(id => [`/art/${id}.webp`, [`../app/art/${id}.webp`, 'image/webp']]),
   ['/style.css', ['../app/style.css', 'text/css; charset=utf-8']],
 ]);
 
